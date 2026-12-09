@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 import { CaroRoom } from '../worker/rooms.js';
 import { DEFAULT_RULE } from '../app/rules.js';
 function socket(role){return{readyState:1,attachment:{role,lastPing:Date.now()},messages:[],deserializeAttachment(){return this.attachment;},serializeAttachment(v){this.attachment=v;},send(s){this.messages.push(JSON.parse(s));},close(code){this.closed=code;this.readyState=3;}};}
-async function fixture(){
+async function fixture(turnSeconds){
   const data=new Map(),sockets=[];let alarm;
   const storage={get:async k=>structuredClone(data.get(k)),put:async(k,v)=>data.set(k,structuredClone(v)),deleteAll:async()=>data.clear(),deleteAlarm:async()=>{alarm=null;},setAlarm:async v=>{alarm=v;}};
   const ctx={storage,getWebSockets:()=>sockets};const room=new CaroRoom(ctx);
-  const created=await room.fetch(new Request('https://room/create',{method:'POST',body:JSON.stringify({code:'ABC234',rule:DEFAULT_RULE})}));assert.equal(created.status,200);
+  const created=await room.fetch(new Request('https://room/create',{method:'POST',body:JSON.stringify({code:'ABC234',rule:DEFAULT_RULE,turnSeconds})}));assert.equal(created.status,200);
   const host=socket('host');sockets.push(host);
   const joined=await room.fetch(new Request('https://room/join',{method:'POST'}));assert.equal(joined.status,200);
   const guest=socket('guest');sockets.push(guest);
@@ -85,4 +85,66 @@ test('session validation and explicit departure require the original seat token'
   assert.equal((await request('leave',token)).status,200);
   assert.equal((await request('session',token)).status,403);
   assert(f.room.room.host);
+});
+
+const timedSend = (f, ws, data) => f.send(ws, {moveCount:f.room.room.moves.length,turnDeadline:f.room.room.turnDeadline,...data});
+test('turn alarms commit the latest selected square, survive hibernation and disconnection, and reset the next clock', async t=>{
+  let now=1_800_000_000_000; t.mock.method(Date,'now',()=>now);
+  const f=await fixture(3);
+  await f.send(f.host,{type:'start'});
+  assert.equal(f.alarm,now+3000);
+  await timedSend(f,f.host,{type:'select',move:112});
+  await timedSend(f,f.host,{type:'select',move:113});
+  assert.equal(f.room.snapshot('guest').selectedMove,-1,'opponent cannot see the preview');
+  assert.equal(f.room.snapshot('host').selectedMove,113);
+  const before=f.room.room.turnDeadline;
+  now+=1000;await timedSend(f,f.host,{type:'select',move:114});
+  assert.equal(f.room.room.turnDeadline,before,'selection never buys extra time');
+  await f.room.webSocketClose(f.host);
+  now+=2000;
+  const restored=new CaroRoom(f.ctx);await restored.alarm();
+  assert.deepEqual(restored.room.moves,[114]);
+  assert.equal(restored.room.selectedMove,-1);
+  assert.equal(restored.room.turnDeadline,now+3000);
+  assert.equal(f.alarm,now+3000);
+  // The connected opponent can play while the other seat reconnects.
+  await restored.webSocketMessage(f.guest,JSON.stringify({type:'move',move:115,moveCount:1,turnDeadline:restored.room.turnDeadline}));
+  assert.deepEqual(restored.room.moves,[114,115]);
+});
+test('cancelled selection falls back to a free square and stale or late packets never add a second move', async t=>{
+  let now=1_800_000_000_000;t.mock.method(Date,'now',()=>now);
+  const f=await fixture(2);await f.send(f.host,{type:'start'});
+  const stale={type:'move',move:112,moveCount:0,turnDeadline:f.room.room.turnDeadline};
+  await timedSend(f,f.guest,{type:'select',move:113});assert.equal(f.room.room.selectedMove,-1);
+  await timedSend(f,f.host,{type:'select',move:112});
+  await timedSend(f,f.host,{type:'select',move:-1});assert.equal(f.room.room.selectedMove,-1);
+  now+=2000;await f.send(f.host,stale);
+  assert.equal(f.room.room.moves.length,1);
+  assert(Number.isInteger(f.room.room.moves[0]));
+  assert.equal(f.host.messages.at(-1).type,'error');
+  await f.room.alarm();assert.equal(f.room.room.moves.length,1,'duplicate alarm cannot commit twice');
+  now+=2000;await f.room.alarm();assert.equal(f.room.room.moves.length,2);
+  assert.notEqual(f.room.room.moves[0],f.room.room.moves[1]);
+  await f.send(f.host,stale);assert.equal(f.room.room.moves.length,2,'old own-turn packet cannot play in the new own-turn');
+});
+test('timeout can win, stops the clock, and rematch gets a fresh full turn', async t=>{
+  let now=1_800_000_000_000;t.mock.method(Date,'now',()=>now);
+  const f=await fixture(1);await f.send(f.host,{type:'start'});
+  for(const move of [112,0,113,2,114,4,115,6]) await timedSend(f,f.room.room.moves.length%2?f.guest:f.host,{type:'move',move});
+  await timedSend(f,f.host,{type:'select',move:116});
+  now+=1000;await f.room.alarm();
+  assert.equal(f.room.room.moves.at(-1),116);assert.equal(f.room.room.finished,now);assert.equal(f.room.room.turnDeadline,null);
+  now+=1000;await f.room.alarm();assert.equal(f.room.room.moves.length,9);
+  await f.send(f.host,{type:'rematch'});assert.deepEqual(f.room.room.moves,[]);assert.equal(f.room.room.turnDeadline,now+1000);
+  await f.send(f.guest,{type:'leave'});assert.equal(f.room.room.turnDeadline,null);
+});
+test('unlimited rooms do not auto-play and invalid limits are rejected', async t=>{
+  let now=1_800_000_000_000;t.mock.method(Date,'now',()=>now);
+  const f=await fixture();await f.send(f.host,{type:'start'});
+  now+=60_000;await f.room.alarm();assert.deepEqual(f.room.room.moves,[]);assert.equal(f.room.room.turnDeadline,null);
+  for(const turnSeconds of [-1,1.5,86401,'3',null]) {
+    const r=new CaroRoom({storage:{get:async()=>null}});
+    const response=await r.fetch(new Request('https://room/create',{method:'POST',body:JSON.stringify({code:'ABC234',rule:DEFAULT_RULE,turnSeconds})}));
+    assert.equal(response.status,400);
+  }
 });

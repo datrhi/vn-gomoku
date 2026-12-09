@@ -18,3 +18,10 @@ test('cancelling a worker rejects pending work and stale responses cannot comple
   const second=ai.think(state);old.onmessage({data:{id:old.data.id,move:7}});
   workers[1].onmessage({data:{id:workers[1].data.id,move:113}});assert.equal(await second,113);assert(workers[1].terminated);
 });
+
+test('timed save preserves remaining seconds, old saves stay unlimited, invalid clocks cannot load',()=>{
+  const storage=memory();
+  const state={schema:1,mode:'local',rule:DEFAULT_RULE,human:1,difficulty:1,moves:[112],elapsed:5,turnSeconds:20,turnRemaining:7.5};
+  saveGame(state,storage);assert.deepEqual(readSave(storage),state);
+  for(const patch of [{turnSeconds:-1},{turnSeconds:1.5},{turnRemaining:-1},{turnRemaining:21},{turnRemaining:Infinity},{turnRemaining:null}])assert.throws(()=>saveGame({...state,...patch},storage));
+});
