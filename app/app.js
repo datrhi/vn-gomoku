@@ -137,7 +137,7 @@ function cancelAI() { aiEpoch++; ai.cancel(); busy=false; aiFailed=false; }
 async function hint() {
   if(busy||room||!saved||!canPlay(saved,view,locked)) return;
   const target=saved, history=target.moves.join(','), epoch=++aiEpoch; busy=true; render();
-  try { const move=await ai.think({...target,difficulty:Math.max(2,target.difficulty)}); if(saved===target&&view==='game'&&history===target.moves.join(',')) { hinted=move; toast(`Gợi ý: hàng ${Math.floor(move/15)+1}, cột ${move%15+1}.`); } }
+  try { const move=await ai.think({...target,difficulty:4}); if(saved===target&&view==='game'&&history===target.moves.join(',')) { hinted=move; toast(`Gợi ý: hàng ${Math.floor(move/15)+1}, cột ${move%15+1}.`); } }
   catch(error) { if(error.name!=='AbortError') toast(error.message); }
   finally { if(epoch===aiEpoch) {busy=false; if(view==='game') render();} }
 }
