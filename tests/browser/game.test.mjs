@@ -1,0 +1,65 @@
+import {test,before,after} from 'node:test';
+import assert from 'node:assert/strict';
+import {chromium} from '@playwright/test';
+import {spawn,execFileSync} from 'node:child_process';
+import {existsSync} from 'node:fs';
+const root=new URL('../../',import.meta.url).pathname;
+const origin=process.env.TEST_ORIGIN||'http://127.0.0.1:8788';
+let browser,server;
+before(async()=>{
+  if(!process.env.TEST_ORIGIN){
+    execFileSync(process.execPath,['scripts/build.mjs'],{cwd:root});
+    server=spawn(process.execPath,['node_modules/wrangler/bin/wrangler.js','dev','--port','8788','--ip','127.0.0.1'],{cwd:root,stdio:['ignore','pipe','pipe'],env:{...process.env,WRANGLER_SEND_METRICS:'false'}});
+    let logs='';server.stdout.on('data',s=>{logs+=s;});server.stderr.on('data',s=>{logs+=s;});
+    for(let i=0;i<120;i++){try{if((await fetch(origin)).ok)break;}catch{}if(server.exitCode!==null)throw Error(logs);await new Promise(r=>setTimeout(r,500));}
+  }
+  browser=await chromium.launch({headless:true,executablePath:process.env.PWA_CHROMIUM || undefined,args:['--no-sandbox']});
+},{timeout:90000});
+after(async()=>{await browser?.close();server?.kill('SIGTERM');});
+async function open(context){const p=await context.newPage();p.errors=[];p.on('pageerror',e=>p.errors.push(e.message));await p.goto(origin);await p.locator('body:not([aria-busy])').waitFor();return p;}
+async function start(p,mode='local') {await p.locator(`#play-${mode}`).click();await p.locator('#start-game').click();await p.locator('#game-screen').waitFor({state:'visible'});}
+const cell=(p,i)=>p.locator(`.cell[data-index="${i}"]`);
+async function count(p,n){await p.waitForFunction(n=>document.getElementById('moves').textContent===String(n),n);}
+test('mobile offline modes: layout, rule selection, winner, undo, restore, WASM bot and full offline reload',{timeout:90000},async()=>{
+  const context=await browser.newContext({viewport:{width:390,height:844},reducedMotion:'reduce'}),p=await open(context);
+  try {
+    assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    await p.locator('#play-local').click();await p.locator('#edge-blocked').check();await p.locator('#overline').check();await p.locator('#start-game').click();
+    await p.locator('#game-rules').click();assert.match(await p.locator('#help-rules').textContent(),/Biên bàn được tính/);await p.locator('#help-dialog .close').click();
+    for(const i of [112,0,113,2,114,4,115,6,116])await cell(p,i).click();
+    await p.locator('#result-dialog').waitFor({state:'visible'});assert.match(await p.locator('#result-title').textContent(),/X đã thắng/);
+    await p.locator('#result-board').click();await p.locator('#undo').click();await count(p,8);assert.equal(await p.locator('#result-dialog').isVisible(),false);
+    await p.reload();await p.locator('#home-screen').waitFor({state:'visible'});await p.locator('#continue-game').click();await count(p,8);
+    await p.locator('#back').click();await start(p,'bot');await cell(p,112).click();await count(p,2);
+    assert.equal(await p.locator('.cell[data-player="2"]').count(),1);await p.locator('#undo').click();await count(p,0);
+    await p.locator('#app-info').click();await p.waitForFunction(()=>!document.getElementById('check-updates').disabled);await p.evaluate(async()=>{await navigator.serviceWorker.ready;});await p.locator('#about-dialog .close').click();
+    await context.setOffline(true);await p.reload();await p.locator('#home-screen').waitFor({state:'visible'});await p.locator('#continue-game').click();await cell(p,112).click();await count(p,2);
+    assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    assert.deepEqual(p.errors,[]);
+    await p.screenshot({path:'/tmp/vn-gomoku-game.png',fullPage:true});
+  }finally{await context.close();}
+});
+test('real WebSockets: room create/join, shared rules, turns, full room, host exit kicks guest and deletes room',{timeout:90000},async()=>{
+  const a=await browser.newContext({viewport:{width:390,height:844}}),b=await browser.newContext({viewport:{width:390,height:844}}),c=await browser.newContext();
+  const host=await open(a),guest=await open(b),third=await open(c);
+  try {
+    await host.locator('#play-online').click();await host.locator('#create-room').click();await host.locator('#edge-blocked').check();await host.locator('#start-game').click();
+    await host.locator('#room-screen').waitFor({state:'visible'});const code=await host.locator('#room-code').textContent();assert.match(code,/^[A-HJ-NP-Z2-9]{6}$/);
+    await guest.locator('#play-online').click();await guest.locator('#join-code').fill(code);await guest.locator('#join-form button').click();await guest.locator('#room-screen').waitFor({state:'visible'});assert.match(await guest.locator('#room-rules').textContent(),/Biên bàn được tính/);
+    await third.locator('#play-online').click();await third.locator('#join-code').fill(code);await third.locator('#join-form button').click();await third.waitForFunction(()=>document.querySelector('#online-error').textContent.includes('đủ hai người'));
+    await host.locator('#start-online').click();await guest.locator('#game-screen').waitFor({state:'visible'});
+    await cell(guest,0).click();await count(guest,0);await cell(host,112).click();await count(host,1);await count(guest,1);
+    await cell(guest,113).click();await count(host,2);assert.equal(await cell(host,113).getAttribute('data-player'),'2');
+    await host.locator('#back').click();await host.locator('#confirm-dialog button[value="confirm"]').click();await guest.locator('#home-screen').waitFor({state:'visible'});assert.match(await guest.locator('#toast').textContent(),/Phòng đã đóng/);
+    await third.locator('#join-form button').click();await third.waitForFunction(()=>document.querySelector('#online-error').textContent.includes('không tồn tại'));
+    assert.deepEqual([...host.errors,...guest.errors,...third.errors],[]);
+  }finally{await a.close();await b.close();await c.close();}
+});
+test('host browser/network disconnect closes room and removes guests',{timeout:60000},async()=>{
+  const a=await browser.newContext(),b=await browser.newContext();const host=await open(a),guest=await open(b);
+  try {
+    await host.locator('#play-online').click();await host.locator('#create-room').click();await host.locator('#start-game').click();await host.locator('#room-screen').waitFor({state:'visible'});const code=await host.locator('#room-code').textContent();
+    await guest.locator('#play-online').click();await guest.locator('#join-code').fill(code);await guest.locator('#join-form button').click();await guest.locator('#room-screen').waitFor({state:'visible'});
+    await host.close();await guest.locator('#home-screen').waitFor({state:'visible'});assert.match(await guest.locator('#toast').textContent(),/đóng/);
+  }finally{await a.close();await b.close();}
+});

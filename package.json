@@ -1,0 +1,25 @@
+{
+  "name": "vn-gomoku",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Cờ Caro Việt Nam: offline PWA with Rust/WASM AI",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "build:engine": "node scripts/build-engine.mjs",
+    "dev": "npm run build && npx wrangler@4 dev",
+    "test": "node --test tests/*.test.mjs",
+    "test:engine": "cargo test --manifest-path engine/Cargo.toml --locked",
+    "test:browser": "node --test tests/browser/*.test.mjs",
+    "check": "node scripts/check-syntax.mjs",
+    "deploy": "npx wrangler@4 deploy"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.51.1",
+    "wrangler": "^4.171.0"
+  }
+}

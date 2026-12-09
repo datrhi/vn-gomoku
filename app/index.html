@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="vi"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f5f0e5"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Cờ Caro"><meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="description" content="Cờ Caro Việt Nam. Đấu máy, chơi hai người offline hoặc hẹn bạn qua mã phòng. Chọn luật của bạn và chơi ngay.">
+<title>Cờ Caro Việt Nam</title><link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/favicon.png"><link rel="apple-touch-icon" href="/icon-192.png">
+<link rel="stylesheet" href="/app.css">
+</head><body aria-busy="true">
+<div id="splash" role="status"><div class="splash-mark"><span>×</span><span>○</span></div><strong>Cờ Caro</strong><p id="splash-status">Một ô nhỏ. Một nước hay.</p><button id="splash-retry" hidden>Thử lại</button><small><!-- app-version --></small></div>
+<div class="app">
+<header><a class="brand" href="/" aria-label="Trang chính"><span class="brand-icon">×<i>○</i></span><span>Cờ Caro<small>VIỆT NAM</small></span></a><nav><button id="install-app" class="icon-button" aria-label="Cài ứng dụng" hidden>↓</button><button id="webclip-install" class="icon-button" aria-label="Cài Web Clip" hidden>⇩</button><button id="app-info" class="icon-button" aria-label="Thông tin ứng dụng"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v6m0-10v.1"/></svg><span id="app-info-badge" class="update-badge" hidden></span></button></nav></header>
+<main id="home-screen">
+<div class="home-copy"><span class="eyebrow">HẸN NHAU MỘT VÁN</span><h1>Nước cờ nhỏ.<br><em>Niềm vui lớn.</em></h1><p>Luật quen, bạn mới.<br>Một bàn Caro luôn sẵn sàng.</p></div>
+<div class="board-art" aria-hidden="true"><div class="art-x x1">×</div><div class="art-o o1">○</div><div class="art-x x2">×</div><div class="art-o o2">○</div><div class="art-x x3">×</div><div class="art-o o3">○</div><div class="art-x x4">×</div><span class="art-note">đến lượt bạn!</span></div>
+<div class="home-actions"><button id="continue-game" class="continue" hidden>Chơi tiếp <span id="continue-detail"></span><b>↗</b></button>
+<button id="play-bot" class="mode-card"><span class="mode-symbol">✧</span><span><strong>Thử tài với máy</strong><small>5 mức độ · Chơi offline</small></span><b>↗</b></button>
+<button id="play-local" class="mode-card"><span class="mode-symbol duo">×○</span><span><strong>Hai người, một bàn</strong><small>Cùng thiết bị · Chơi offline</small></span><b>↗</b></button>
+<button id="play-online" class="mode-card online"><span class="mode-symbol">⌁</span><span><strong>Hẹn bạn online</strong><small>Tạo phòng hoặc nhập mã</small></span><b>↗</b></button></div>
+<p class="home-note" id="offline-note">Chơi offline sau lần tải đầu tiên · Không cần tài khoản</p>
+</main>
+<main id="game-screen" hidden>
+<div class="game-heading"><button id="back" class="text-button">‹ Trang chính</button><span id="mode-label" class="eyebrow"></span><button id="game-rules" class="text-button">Luật chơi</button></div>
+<div class="match-bar"><div id="player-x" class="player active"><span class="piece x">×</span><span id="x-label">Người chơi X</span></div><span class="vs">vs</span><div id="player-o" class="player"><span class="piece o">○</span><span id="o-label">Người chơi O</span></div></div>
+<div class="board-frame"><div id="board" role="group" aria-label="Bàn cờ Caro 15 hàng, 15 cột"></div></div>
+<div class="match-status"><span id="turn-status" role="status" aria-live="polite">Lượt của X</span><button id="retry-ai" class="text-button" hidden>Thử lại</button><button id="retry-save" class="text-button" hidden>Lưu lại</button></div>
+<div class="stats"><div><span>THỜI GIAN</span><strong id="time">00:00</strong></div><div><span>NƯỚC ĐI</span><strong id="moves">0</strong></div><div><span id="third-stat-label">BÀN CỜ</span><strong id="third-stat">15 × 15</strong></div></div>
+<div class="game-actions"><button id="undo" class="secondary">↶ Hoàn tác</button><button id="hint" class="secondary">✧ Gợi ý</button><button id="new-game" class="primary">Ván mới ↗</button></div>
+</main>
+<main id="room-screen" hidden><span class="eyebrow">HẸN BẠN ONLINE</span><h1>Cùng nhau<br><em>một ván nhé?</em></h1><p>Gửi mã bên dưới cho bạn của bạn.</p><button id="room-code" class="room-code" aria-label="Sao chép mã phòng"></button><p id="room-status" role="status">Đang chờ người chơi…</p><div class="rule-summary" id="room-rules"></div><p class="room-note">Chủ phòng rời hoặc mất kết nối sẽ đóng phòng và đưa mọi người về trang chính.</p><button id="start-online" class="primary" disabled>Bắt đầu ván</button><button id="leave-room" class="secondary">Rời phòng</button></main>
+<footer><span>MỘT Ô NHỎ. MỘT NƯỚC HAY.</span><span><!-- app-version --></span></footer>
+</div>
+<dialog id="setup-dialog" aria-labelledby="setup-title"><form id="setup-form"><div class="dialog-top"><span class="eyebrow">BÀN CỜ CỦA BẠN</span><button type="button" class="close" aria-label="Đóng">×</button></div><h2 id="setup-title">Bắt đầu một ván mới</h2>
+<div id="bot-settings"><label for="difficulty">Độ khó của máy</label><select id="difficulty"><option value="0">Dễ · Làm quen</option><option value="1" selected>Vừa · Khởi động</option><option value="2">Khó · Tính trước</option><option value="3">Cao thủ · Thử sức</option><option value="4">Bậc thầy · Hết mình</option></select><label for="human">Bạn cầm quân</label><select id="human"><option value="1">X · Đi trước</option><option value="2">O · Đi sau</option></select></div>
+<fieldset><legend>Luật cho ván này</legend><label class="setting"><span><strong>Xét chặn hai đầu</strong><small>Không thắng nếu cả hai đầu bị chặn.</small></span><input id="blocked-ends" type="checkbox" role="switch" checked></label><label class="setting"><span><strong>Biên bàn tính là chặn</strong><small>Áp dụng khi bật xét chặn hai đầu.</small></span><input id="edge-blocked" type="checkbox" role="switch"></label><label class="setting"><span><strong>Hơn 5 quân vẫn thắng</strong><small>Tắt để chỉ đúng 5 quân mới thắng.</small></span><input id="overline" type="checkbox" role="switch"></label></fieldset><p id="setup-warning" class="note" hidden>Ván offline đang lưu sẽ được thay bằng ván mới.</p><p id="setup-error" role="alert"></p><button id="start-game" class="primary" type="submit">Bắt đầu chơi ↗</button></form></dialog>
+<dialog id="online-dialog" aria-labelledby="online-title"><div class="dialog-top"><span class="eyebrow">CÁCH NHAU VẪN CHƠI</span><button class="close" aria-label="Đóng">×</button></div><h2 id="online-title">Hẹn bạn online</h2><button id="create-room" class="primary">Tạo phòng mới ↗</button><div class="divider">hoặc nhập mã của bạn bè</div><form id="join-form"><label for="join-code">Mã phòng</label><input id="join-code" name="code" maxlength="6" minlength="6" pattern="[A-Za-z2-9]{6}" placeholder="VD: ABC234" autocomplete="off" autocapitalize="characters" required><button class="secondary" type="submit">Vào phòng</button></form><p id="online-error" role="alert"></p></dialog>
+<dialog id="confirm-dialog" aria-labelledby="confirm-title"><form method="dialog"><div class="dialog-top"><span class="eyebrow">CỜ CARO</span><button class="close" value="cancel" aria-label="Đóng">×</button></div><h2 id="confirm-title">Rời phòng?</h2><p id="confirm-copy"></p><div class="dialog-actions"><button class="secondary" value="cancel">Ở lại</button><button class="primary" value="confirm">Đồng ý</button></div></form></dialog>
+<dialog id="help-dialog" aria-labelledby="help-title"><div class="dialog-top"><span class="eyebrow">LUẬT CỦA BÀN NÀY</span><button class="close" aria-label="Đóng">×</button></div><h2 id="help-title">Nối năm, thắng ván.</h2><p>X đi trước, O đi sau. Lần lượt đánh vào ô trống để nối một hàng ngang, dọc hoặc chéo.</p><div id="help-rules" class="rule-summary"></div><p>Luật được chọn trước mỗi ván và áp dụng cho cả hai bên, kể cả máy. Online: chủ phòng chọn luật và cầm X; người tham gia cầm O.</p><p>Chạm để đánh. Dùng phím mũi tên để chọn ô, Enter để đặt quân. Hoàn tác và gợi ý chỉ dùng offline.</p></dialog>
+<dialog id="result-dialog" aria-labelledby="result-title"><div class="dialog-top"><span class="eyebrow">MỘT VÁN THẬT HAY</span><button class="close" aria-label="Đóng">×</button></div><div id="result-mark" class="result-mark">×</div><h2 id="result-title">X đã thắng!</h2><p id="result-detail"></p><button id="result-new" class="primary">Thêm một ván nữa ↗</button><button id="result-board" class="secondary">Xem lại bàn cờ</button></dialog>
+<dialog id="about-dialog" aria-labelledby="about-title"><form method="dialog"><div class="dialog-top"><span class="eyebrow">THÔNG TIN ỨNG DỤNG</span><button class="close" aria-label="Đóng">×</button></div><h2 id="about-title">Cờ Caro Việt Nam</h2><dl class="app-details"><div><dt>Phiên bản</dt><dd><!-- app-version --></dd></div><div><dt>Người tạo</dt><dd>Hiếu Đặng</dd></div></dl><p class="credit">Nền PWA: <a href="https://github.com/datrhi/spider-solitaire" target="_blank" rel="noopener">Spider Solitaire</a>. Engine Rust/WASM được phát triển từ <a href="https://github.com/tombelieber/gomoku" target="_blank" rel="noopener">open-gomoku</a> (MIT).</p><button id="help" type="button" class="secondary">Cách chơi</button>
+<label class="setting" for="automatic-downloads"><span id="automatic-downloads-label">Tự động tải bản cập nhật</span><input type="checkbox" role="switch" id="automatic-downloads" aria-describedby="automatic-downloads-help" checked></label><p id="automatic-downloads-help" class="note"></p><label class="setting" for="automatic-updates"><span id="automatic-updates-label">Tự động cập nhật</span><input type="checkbox" role="switch" id="automatic-updates" aria-describedby="automatic-updates-help" checked></label><p id="automatic-updates-help" class="note"></p><p id="update-status" role="status" aria-live="polite"></p><progress id="update-download" aria-labelledby="update-status" hidden></progress><p id="update-detail" hidden></p><p id="available-version" class="credit"></p><button type="button" id="download-update" class="primary" hidden>Tải bản cập nhật</button><button type="button" id="about-update" class="primary" hidden>Cập nhật ngay</button><button type="button" id="check-updates" class="secondary" disabled>Kiểm tra cập nhật</button><section id="ios-install" hidden><h3>Cài trên iPhone / iPad</h3><ol><li>Mở game bằng Safari.</li><li>Chọn Chia sẻ → Thêm vào Màn hình chính.</li><li>Bật “Mở dưới dạng ứng dụng web” nếu có, rồi chọn Thêm.</li></ol></section></form></dialog>
+  <dialog id="webclip-dialog" aria-labelledby="webclip-title"><form method="dialog">
+    <div class="dialog-top"><span class="eyebrow">CÀI TRÊN IPHONE / IPAD</span><button class="close" aria-label="Đóng">×</button></div>
+    <div class="webclip-app"><img src="/icon-512.png" width="64" height="64" alt=""><div><h2 id="webclip-title">Cờ Caro Việt Nam</h2><p>Thêm game vào Màn hình chính bằng Web Clip.</p></div></div>
+    <p id="webclip-safari-help" hidden>Để tải profile, mở hướng dẫn này trong Safari. Nếu trang mở bằng trình duyệt khác, hãy chép địa chỉ và dán vào Safari.</p>
+    <a id="webclip-open-safari" class="primary profile-download" href="/?install=webclip" target="_blank" rel="noopener" hidden>Mở trang tải bằng Safari ↗</a>
+    <a id="webclip-download" class="primary profile-download" href="/vn-gomoku.mobileconfig">Tải profile Web Clip</a>
+    <p id="webclip-status" role="status" aria-live="polite">Tải profile, rồi làm theo các bước bên dưới.</p>
+    <section id="webclip-guide" aria-labelledby="webclip-guide-title" tabindex="-1">
+      <h3 id="webclip-guide-title">Hoàn tất cài đặt</h3>
+      <ol class="webclip-steps">
+        <li><strong>Cho phép tải profile</strong><p>Trong thông báo của Safari, chọn <b>Cho phép</b>, rồi <b>Đóng</b> khi thấy “Đã tải về hồ sơ”.</p></li>
+        <li><strong>Mở ứng dụng Cài đặt</strong><div class="webclip-settings-preview" aria-hidden="true"><span>⚙ Cài đặt</span><span>Đã tải về hồ sơ <b>›</b></span></div><p>Chọn <b>Đã tải về hồ sơ</b> (Profile Downloaded) bên dưới tài khoản Apple.</p></li>
+        <li><strong>Chọn Cài đặt ở góc trên bên phải</strong><p>Kiểm tra tên <b>Cờ Caro Việt Nam</b>, nhập mật mã iPhone nếu được hỏi, rồi xác nhận <b>Cài đặt → Xong</b>.</p></li>
+        <li><strong>Mở Cờ Caro Việt Nam từ Màn hình chính</strong><p>Lần đầu mở cần có mạng để tải game cho chế độ offline.</p></li>
+      </ol>
+      <p class="webclip-note">Cài trong vòng 8 phút sau khi tải. Không thấy hồ sơ? Vào <b>Cài đặt → Cài đặt chung → VPN &amp; Quản lý thiết bị</b>, hoặc tải lại profile.</p>
+    </section>
+    <details class="webclip-details"><summary>Thông tin profile và ứng dụng đã cài</summary>
+      <p>Profile chỉ thêm biểu tượng game, không cài VPN, chứng chỉ hay quản lý thiết bị. File chưa ký nên iOS có thể hiển thị “Chưa xác minh”.</p>
+      <p>Đã cài bản Web Clip cũ? Tải và cài lại profile này để cập nhật tên và icon.</p>
+      <p>Có thể cài cả PWA và Web Clip, nhưng ván đang chơi, cài đặt và bản cập nhật có thể riêng biệt. Cài Web Clip không tự chuyển ván từ PWA.</p>
+      <p>Gỡ tại Cài đặt → Cài đặt chung → VPN &amp; Quản lý thiết bị → Cờ Caro Việt Nam → Xóa cấu hình. Hãy hoàn tất ván trước khi gỡ.</p>
+    </details>
+    <div class="dialog-actions"><button class="secondary">Đã hiểu</button></div>
+  </form></dialog>
+  <div id="update-feedback" class="update-feedback" popover="manual" role="status" aria-live="polite" aria-atomic="true" hidden>
+    <strong id="update-feedback-title"></strong>
+    <p id="update-feedback-detail"></p>
+    <progress id="update-progress" max="3" value="1" aria-labelledby="update-feedback-detail"></progress>
+  </div>
+<div id="toast" role="status" aria-live="polite" hidden></div><script type="module" src="/boot.js"></script></body></html>
