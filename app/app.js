@@ -98,7 +98,8 @@ function render() {
   $('retry-ai').hidden=!aiFailed; $('undo').disabled=online || locked || !undoCount(state);
   $('hint').disabled=online || locked || busy || p.winner || p.draw || !canPlay(state,view);
   $('new-game').disabled=locked || (online && (room.role!=='host'||(!p.winner&&!p.draw)));
-  $('new-game').textContent=online?'Chơi lại ↗':'Ván mới ↗';
+  $('new-game').ariaLabel=online?'Chơi lại':'Ván mới';
+  $('new-game').title=$('new-game').ariaLabel;
   $('result-new').hidden=online && room.role!=='host';
   $('help-rules').textContent=rulesText(state.rule);
   if ((p.winner||p.draw) && view==='game') {

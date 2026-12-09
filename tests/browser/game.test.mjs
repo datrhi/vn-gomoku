@@ -73,6 +73,7 @@ test('mobile viewport fits and selecting, correcting or cancelling never commits
   const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
   const p=await open(context);
   try {
+    assert(await p.locator('#app-info').evaluate(el=>el.clientWidth>=46 && el.clientHeight>=46),'home icons have a large touch target');
     await start(p);
     for(const viewport of [{width:390,height:844},{width:320,height:568},{width:375,height:667},{width:844,height:390}]) {
       await p.setViewportSize(viewport);
@@ -85,6 +86,11 @@ test('mobile viewport fits and selecting, correcting or cancelling never commits
       assert(layout.pageHeight<=layout.height+1 && layout.pageWidth<=layout.width+1,'no page scrolling');
       assert(Math.abs(layout.board.width-layout.board.height)<2 && layout.board.width>=200,'board remains square and usable');
       assert(layout.board.top>=0 && layout.board.bottom<=layout.height && layout.last<=layout.height,'board and actions fit viewport');
+      if(viewport.height>viewport.width && viewport.height>=667) assert(layout.board.width>=viewport.width-24,`portrait board uses almost the full screen width: ${layout.board.width} of ${viewport.width}`);
+      for(const id of ['back','game-rules','undo','hint','new-game']) {
+        const target=await p.locator(`#${id}`).evaluate(el=>({width:el.getBoundingClientRect().width,height:el.getBoundingClientRect().height,label:el.getAttribute('aria-label'),svg:!!el.querySelector('svg')}));
+        assert(target.width>=44 && target.height>=44 && target.label && target.svg,`${id} has a labeled icon and a large touch target`);
+      }
       assert(layout.action.height>=44 && layout.action.width>=44 && layout.action.bottom<=layout.height,'confirmation is a large reachable target');
     }
     await p.setViewportSize({width:390,height:844});
