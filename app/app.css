@@ -43,3 +43,64 @@ select,input[type=text],input:not([type]){font-size:16px}
   .game-heading,.match-bar,.match-status,.move-picker,.stats,.game-actions{grid-column:2;margin:0}
   .game-heading{grid-row:1}.match-bar{grid-row:2}.match-status{grid-row:3;align-self:end}.move-picker{grid-row:4}.stats{display:none}.game-actions{grid-row:5}
 }
+
+/* Clear touch controls, with the board as the main surface. */
+button svg{width:26px;height:26px;flex-shrink:0;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+.icon-button{width:48px;height:48px;flex:0 0 48px;border-radius:15px;background:var(--card);box-shadow:0 2px 5px #243c3a05}
+.icon-button svg{width:27px;height:27px;stroke-width:1.8}
+.close{width:44px;height:44px;font-size:30px;border-radius:12px}
+.game-heading{gap:10px;margin-bottom:8px}
+.game-heading .eyebrow{flex:1;text-align:center;font-size:10px;letter-spacing:1.5px}
+.game-heading .icon-button{background:transparent;border-color:transparent;box-shadow:none}
+.match-bar{gap:8px;margin-bottom:10px}
+.player{flex:1;min-width:0;justify-content:center;gap:8px;min-height:44px;border-radius:14px;font-size:12px}
+.player.active{background:#e7eddf;border-color:#c4d2ba}
+.player .piece{font-size:32px}
+.player>span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.board-frame{padding:3px;border-radius:12px;box-shadow:0 6px 24px #243c3a09}
+.match-status{min-height:32px;font-size:12px;font-weight:600}
+.move-picker{padding:6px 8px;background:var(--card);border:1px solid var(--line);border-radius:16px;gap:8px;margin-bottom:8px}
+.move-preview{font-size:12px;gap:4px}
+#preview-piece{flex-basis:26px;height:32px;font-size:32px}
+#preview-piece:empty{display:none}
+.move-picker button{display:flex;align-items:center;justify-content:center;gap:6px;min-height:44px;border-radius:11px}
+.move-picker .action-icon{width:44px;flex:0 0 44px;padding:8px;border:0;background:var(--paper)}
+.confirm-action{padding:10px 14px!important}
+.confirm-action svg{width:22px;height:22px}
+.stats{padding:9px 0;border-top:0;border-bottom:0}
+.stats span{font-size:8px;letter-spacing:1px}
+.stats strong{font-size:16px;margin-top:2px}
+.game-actions{justify-content:center;gap:12px;margin-top:8px;padding:8px;border:1px solid var(--line);border-radius:18px;background:var(--card)}
+.game-actions .action-icon{display:grid;place-items:center;flex:1;min-width:48px;min-height:48px;padding:10px;border:0;border-radius:12px;background:var(--paper)}
+.game-actions .primary{background:var(--green);color:var(--card)}
+button:disabled{opacity:.38}
+button:not(:disabled):active{filter:brightness(.94)}
+@media(min-width:700px) and (min-height:601px){
+  body[data-view="game"] .app{max-width:740px}
+  body[data-view="game"] header,body[data-view="game"] footer{display:none}
+  #game-screen{max-width:640px;width:100%;margin:auto}
+}
+@media(max-width:699px), (max-height:600px){
+  body[data-view="game"] .app{padding-left:6px;padding-right:6px;padding-top:calc(4px + env(safe-area-inset-top));padding-bottom:calc(6px + env(safe-area-inset-bottom))}
+  .game-heading,.match-bar,.match-status,.move-picker,.stats,.game-actions{margin-left:6px;margin-right:6px}
+  .game-heading{margin-bottom:2px}
+  .match-bar{margin-bottom:4px}
+  #game-screen .board-area{flex:1 1 0;height:auto;width:100%}
+  #game-screen .board-frame{padding:3px}
+  .cell{font-size:min(7.5cqw,7.5cqh)}
+  .match-status{min-height:28px}
+  .move-picker{margin-bottom:4px}
+  .stats{padding:4px 0}
+  .game-actions{margin-top:8px;padding:4px}
+  .game-actions button{min-height:48px}
+}
+@media(orientation:landscape) and (max-height:600px){
+  #game-screen{grid-template-rows:48px 44px 1fr auto auto;gap:4px 10px}
+  #game-screen .board-area{height:100%;width:100%;flex:1}
+  .game-heading,.match-bar,.match-status,.move-picker,.stats,.game-actions{margin:0}
+  .game-heading .eyebrow{font-size:8px;letter-spacing:.6px}
+  .player{padding:4px;font-size:11px}
+  .game-actions{padding:5px;gap:6px}
+  .move-preview{font-size:10px}
+  .confirm-action{padding:8px!important;font-size:11px}
+}
