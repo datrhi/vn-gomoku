@@ -36,12 +36,53 @@ test('host exit deletes room, disconnects everyone, and late socket events canno
 });
 test('guest exit resets room to lobby, frees slot, preserves host and works after hibernation',async()=>{
   const f=await fixture();await f.send(f.host,{type:'start'});await f.send(f.host,{type:'move',move:10});
-  const restored=new CaroRoom(f.ctx);await restored.webSocketClose(f.guest);
+  const restored=new CaroRoom(f.ctx);await restored.webSocketMessage(f.guest, JSON.stringify({type:'leave'}));
   assert.equal(restored.room.phase,'lobby');assert.deepEqual(restored.room.moves,[]);assert.equal(restored.room.guest,null);assert.equal(f.host.readyState,1);
   assert.equal((await restored.fetch(new Request('https://room/join',{method:'POST'}))).status,200);
 });
-test('host disconnect or expired heartbeat removes room; guest expiry only removes guest',async()=>{
-  const f=await fixture();await f.room.webSocketClose(f.host);assert.equal(f.room.room,null);
-  const g=await fixture();g.host.attachment.lastPing=Date.now()-60000;await g.room.alarm();assert.equal(g.room.room,null);
-  const h=await fixture();h.guest.attachment.lastPing=Date.now()-60000;await h.room.alarm();assert(h.room.room);assert.equal(h.room.room.guest,null);
+test('disconnect and heartbeat expiry preserve both seats, the board and turn', async()=>{
+  const f=await fixture();
+  await f.send(f.host,{type:'start'});
+  await f.send(f.host,{type:'move',move:112});
+  await f.room.webSocketClose(f.host);
+  assert.equal(f.guest.messages.at(-1).hostConnected,false);
+  await f.send(f.guest,{type:'move',move:113});
+  assert.deepEqual(f.room.room.moves,[112]);
+  const replacement=socket('host'); f.sockets.push(replacement);
+  await f.room.webSocketClose(f.host);
+  await f.send(f.guest,{type:'move',move:113});
+  assert.deepEqual(f.room.room.moves,[112,113]);
+  f.guest.attachment.lastPing=Date.now()-60_000;
+  await f.room.alarm();
+  assert.equal(replacement.messages.at(-1).guestConnected,false);
+  assert(f.room.room.guest);
+  assert.deepEqual(f.room.room.moves,[112,113]);
+  assert.equal((await f.room.fetch(new Request('https://room/join',{method:'POST'}))).status,409);
+});
+test('room expires only after both seats stay offline for the full retention period', async()=>{
+  const f=await fixture();
+  await f.room.webSocketClose(f.host);
+  await f.room.alarm();
+  assert.equal(f.room.room.offlineSince,undefined);
+  await f.room.webSocketClose(f.guest);
+  await f.room.alarm();
+  assert(f.room.room.offlineSince);
+  assert(f.alarm>Date.now());
+  f.room.room.offlineSince-=24*60*60_000;
+  await f.room.save();
+  const restored=new CaroRoom(f.ctx);
+  await restored.alarm();
+  assert.equal(restored.room,null);
+});
+test('session validation and explicit departure require the original seat token', async()=>{
+  const f=await fixture();
+  const request=(path,token)=>f.room.fetch(new Request(`https://room/${path}`,{method:'POST',body:JSON.stringify({token})}));
+  assert.equal((await request('session','wrong-token')).status,403);
+  const token=f.room.room.guest;
+  assert.equal((await request('session',token)).status,200);
+  await f.room.webSocketClose(f.guest);
+  assert.equal((await request('session',token)).status,200);
+  assert.equal((await request('leave',token)).status,200);
+  assert.equal((await request('session',token)).status,403);
+  assert(f.room.room.host);
 });

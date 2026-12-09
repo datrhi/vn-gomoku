@@ -41,9 +41,9 @@ The runner alternates colours, uses paired openings/rules, validates moves with 
 
 ## Room lifetime
 
-The room is owned by its creator. Leaving, closing/reloading the host page, or a detected host socket disconnect closes all sockets and deletes the room. A silent network loss expires after the heartbeat grace (at most about 60 seconds). Mobile browsers suspending the host may also expire the room. There is no host transfer or reconnection to a deleted room.
+If either player disconnects, the room keeps the board and whose turn it is. The game shows who disconnected and pauses moves until both players reconnect. Players reconnect automatically when the network returns or when they reopen the app using the same browser profile. A room expires after both players have been offline for 24 hours.
 
-Guest departure frees their slot and returns the host to the lobby. No spectators, accounts or matchmaking. Live online games do not apply app updates.
+When the host explicitly leaves, the room closes. When the guest explicitly leaves, their slot opens and the host returns to the lobby. No spectators, accounts or matchmaking. Live online games do not apply app updates.
 
 ## Development
 
@@ -66,7 +66,7 @@ npx playwright install --with-deps chromium
 npm run test:browser
 ```
 
-Browser tests launch Wrangler locally and cover rule selection, local PvP, WASM bot, offline reload, real room create/join/turn validation/full rooms and host departure/disconnect. `PWA_CHROMIUM` can select an installed Chromium executable. `TEST_ORIGIN` can target an already-running local server.
+Browser tests launch Wrangler locally and cover rule selection, local PvP, WASM bot, offline reload, real room create/join/turn validation/full rooms and host departure and reconnection after network loss or app closure. `PWA_CHROMIUM` can select an installed Chromium executable. `TEST_ORIGIN` can target an already-running local server.
 
 ## Deploy
 

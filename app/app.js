@@ -1,7 +1,7 @@
 import { DEFAULT_RULE, position, ruleName, validateRule, canPlay, undoCount } from './rules.js';
 import { SAVE_KEY, readSave, saveGame, preserveSave } from './game-storage.js';
 import { AIClient } from './ai-client.js';
-import { RoomClient, roomRequest } from './online.js';
+import { RoomClient, readRoomTicket, roomRequest } from './online.js';
 import { createPWA, consumeUpdateTransaction } from './pwa.js';
 import { setupWebClipInstall } from './webclip.js';
 const $ = id => document.getElementById(id);
@@ -57,9 +57,18 @@ $('board').addEventListener('keydown',event=>{
   const delta={ArrowLeft:-1,ArrowRight:1,ArrowUp:-15,ArrowDown:15}[event.key];
   if (delta!==undefined) { event.preventDefault(); const next=Math.max(0,Math.min(224,index+delta)); cells[index].tabIndex=-1; cells[next].tabIndex=0; cells[next].focus(); }
 });
+function onlineBlocked() {
+  return Boolean(room && (!room.ready || !roomState?.hostConnected || !roomState?.guestConnected));
+}
+function connectionText() {
+  if (!room.ready) return 'Đang kết nối lại…';
+  if (!roomState.hostConnected) return 'Chủ phòng mất kết nối · Đang chờ kết nối lại';
+  if (!roomState.guestConnected && roomState.guestReserved) return 'Người tham gia mất kết nối · Đang chờ kết nối lại';
+  return '';
+}
 function selectMove(index) {
   const state=current();
-  if(!state || busy || onlinePending || !canPlay(state,view,locked)) return;
+  if(!state || busy || onlinePending || onlineBlocked() || !canPlay(state,view,locked)) return;
   if(position(state.moves,state.rule).board[index]) return;
   selected=index; render();
 }
@@ -69,7 +78,7 @@ function render() {
   const state=current(); if (!state) return;
   const p=position(state.moves,state.rule), online=state.mode==='online';
   const last=state.moves.at(-1);
-  if(busy || onlinePending || !canPlay(state,view,locked) || p.board[selected]) selected=-1;
+  if(busy || onlinePending || onlineBlocked() || !canPlay(state,view,locked) || p.board[selected]) selected=-1;
   const choosing=selected>=0;
   $('confirm-move').disabled=!choosing;
   $('cancel-move').disabled=!choosing;
@@ -84,23 +93,24 @@ function render() {
     cell.ariaLabel=`Hàng ${Math.floor(i/15)+1}, cột ${i%15+1}, ${player?`quân ${player===1?'X':'O'}`:'ô trống'}`;
     cell.classList.toggle('last',i===last); cell.classList.toggle('winning',p.line.includes(i)); cell.classList.toggle('hinted',i===hinted);
     cell.classList.remove('placed'); if(changed && player) { void cell.offsetWidth; cell.classList.add('placed'); }
-    cell.setAttribute('aria-disabled',String(Boolean(player || p.winner || p.draw || locked || busy || onlinePending || (state.mode!=='local' && state.human!==p.turn))));
+    cell.setAttribute('aria-disabled',String(Boolean(player || p.winner || p.draw || locked || busy || onlinePending || onlineBlocked() || (state.mode!=='local' && state.human!==p.turn))));
   }
   $('player-x').classList.toggle('active',!p.winner&&!p.draw&&p.turn===1);
   $('player-o').classList.toggle('active',!p.winner&&!p.draw&&p.turn===2);
   $('x-label').textContent=online?'Chủ phòng':state.mode==='bot'?(state.human===1?'Bạn':'Máy'):'Người chơi X';
-  $('o-label').textContent=online?'Bạn tham gia':state.mode==='bot'?(state.human===2?'Bạn':'Máy'):'Người chơi O';
+  $('o-label').textContent=online?'Người tham gia':state.mode==='bot'?(state.human===2?'Bạn':'Máy'):'Người chơi O';
   $('mode-label').textContent=online?`PHÒNG ${room.code}`:state.mode==='bot'?`ĐẤU MÁY · ${levels[state.difficulty].toUpperCase()}`:'HAI NGƯỜI OFFLINE';
   $('turn-status').classList.toggle('thinking',busy);
-  $('turn-status').textContent=p.winner?`${p.winner===1?'X':'O'} đã thắng!`:p.draw?'Hòa rồi. Thêm ván nữa nhé?':aiFailed?'Máy chưa phản hồi. Hãy thử lại.':busy?'Máy đang suy nghĩ…':onlinePending?'Đang gửi nước đi…':`Lượt của ${p.turn===1?'X':'O'}${online?(p.turn===state.human?' · Bạn đi':' · Đợi bạn cùng chơi'):''}`;
+  $('turn-status').textContent=p.winner?`${p.winner===1?'X':'O'} đã thắng!`:p.draw?'Hòa rồi. Thêm ván nữa nhé?':aiFailed?'Máy chưa phản hồi. Hãy thử lại.':busy?'Máy đang suy nghĩ…':onlineBlocked()?connectionText():onlinePending?'Đang gửi nước đi…':`Lượt của ${p.turn===1?'X':'O'}${online?(p.turn===state.human?' · Bạn đi':' · Đợi bạn cùng chơi'):''}`;
   $('time').textContent=formatTime(state.elapsed); $('moves').textContent=state.moves.length;
   $('third-stat-label').textContent=online?'MÃ PHÒNG':'BÀN CỜ'; $('third-stat').textContent=online?room.code:'15 × 15';
   $('retry-ai').hidden=!aiFailed; $('undo').disabled=online || locked || !undoCount(state);
   $('hint').disabled=online || locked || busy || p.winner || p.draw || !canPlay(state,view);
-  $('new-game').disabled=locked || (online && (room.role!=='host'||(!p.winner&&!p.draw)));
+  $('new-game').disabled=locked || (online && (onlineBlocked()||room.role!=='host'||(!p.winner&&!p.draw)));
   $('new-game').ariaLabel=online?'Chơi lại':'Ván mới';
   $('new-game').title=$('new-game').ariaLabel;
   $('result-new').hidden=online && room.role!=='host';
+  $('result-new').disabled=onlineBlocked();
   $('help-rules').textContent=rulesText(state.rule);
   if ((p.winner||p.draw) && view==='game') {
     const signature=`${online?'online':'offline'}:${state.moves.join(',')}`;
@@ -115,10 +125,10 @@ function render() {
   }
 }
 async function place(index) {
-  const state=current(); if (!state || busy || onlinePending || !canPlay(state,view,locked)) return;
+  const state=current(); if (!state || busy || onlinePending || onlineBlocked() || !canPlay(state,view,locked)) return;
   const p=position(state.moves,state.rule); if (p.board[index]) return;
   selected=-1;
-  if (room) { onlinePending=true; room.send({type:'move',move:index}); render(); return; }
+  if (room) { onlinePending=room.send({type:'move',move:index}); render(); return; }
   tick(); saved.moves.push(index); hinted=-1; persist(); render(); await maybeAI();
 }
 async function maybeAI() {
@@ -158,7 +168,7 @@ $('setup-form').onsubmit=async event=>{
   settings=options; try { localStorage.setItem('vn-gomoku-settings',JSON.stringify(options)); } catch {}
   if(setupMode==='create') {
     $('start-game').disabled=true; onlineConnecting=true;
-    try { const ticket=await roomRequest('/api/rooms',{rule:options.rule}); await connectRoom(ticket); $('setup-dialog').close(); }
+    try { const ticket=await roomRequest('/api/rooms',{rule:options.rule}); connectRoom(ticket); $('setup-dialog').close(); }
     catch(error) { $('setup-error').textContent=error.message; }
     finally { onlineConnecting=false; $('start-game').disabled=false; }
     return;
@@ -177,9 +187,16 @@ async function confirm(title,copy) {
 }
 async function home() {
   if(locked) return;
+  if(onlineConnecting || $('confirm-dialog').open) return;
   if(room) {
+    const client=room;
     if(!await confirm('Rời phòng?',room.role==='host'?'Bạn là chủ phòng. Rời phòng sẽ đóng phòng và đưa người chơi còn lại về trang chính.':'Bạn sẽ rời ván online và quay về trang chính.')) return;
-    room.leave(); room=null; roomState=null; onlinePending=false;
+    if(room!==client) return;
+    onlineConnecting=true;
+    try { await client.leave(); }
+    catch(error) { toast(error.message); }
+    finally { onlineConnecting=false; }
+    return;
   } else { tick(); cancelAI(); if(saved&&!persist()) {render();void maybeAI();return;} }
   for(const d of document.querySelectorAll('dialog[open]')) d.close();
   setView('home');
@@ -194,7 +211,7 @@ $('undo').onclick=()=>{
   tick(); cancelAI(); selected=-1; saved.moves.splice(-count); hinted=-1; lastResult=''; persist(); render();
 };
 $('hint').onclick=()=>void hint(); $('retry-ai').onclick=()=>void maybeAI(); $('retry-save').onclick=()=>persist();
-function newGame() { $('result-dialog').close(); if(room) {room.send({type:'rematch'});return;} openSetup(saved?.mode||'bot'); }
+function newGame() { if(onlineBlocked()) return; $('result-dialog').close(); if(room) {room.send({type:'rematch'});return;} openSetup(saved?.mode||'bot'); }
 $('new-game').onclick=newGame; $('result-new').onclick=newGame; $('result-board').onclick=()=>$('result-dialog').close();
 $('game-rules').onclick=()=>{const state=current();$('help-rules').textContent=rulesText(state?.rule||settings.rule);$('help-dialog').showModal();};
 $('help').onclick=()=>{ $('about-dialog').close(); $('help-rules').textContent=rulesText(current()?.rule||settings.rule);$('help-dialog').showModal(); };
@@ -215,40 +232,75 @@ $('create-room').onclick=()=>{ $('online-dialog').close();openSetup('create'); }
 $('join-form').onsubmit=async event=>{
   event.preventDefault();if(onlineConnecting) return;
   onlineConnecting=true;const button=event.submitter;button.disabled=true;$('online-error').textContent='';
-  try { const code=$('join-code').value.trim().toUpperCase(); if(!/^[A-HJ-NP-Z2-9]{6}$/.test(code)) throw Error('Mã phòng gồm 6 ký tự, không dùng I, O, 0 hoặc 1.');const ticket=await roomRequest(`/api/rooms/${code}/join`);await connectRoom(ticket);$('online-dialog').close(); }
+  try { const code=$('join-code').value.trim().toUpperCase(); if(!/^[A-HJ-NP-Z2-9]{6}$/.test(code)) throw Error('Mã phòng gồm 6 ký tự, không dùng I, O, 0 hoặc 1.');const ticket=await roomRequest(`/api/rooms/${code}/join`);connectRoom(ticket);$('online-dialog').close(); }
   catch(error) { $('online-error').textContent=error.message; }
   finally { onlineConnecting=false;button.disabled=false; }
 };
-async function connectRoom(ticket) {
-  tick(); cancelAI(); if(saved&&!persist()) throw Error('Hãy lưu ván offline trước khi vào phòng.');
-  const client=new RoomClient(data=>{
-    if(room!==client) return;
-    roomState=data; onlinePending=false; hinted=-1; selected=-1;
-    $('room-code').textContent=data.code; $('room-rules').textContent=rulesText(data.rule);
-    $('room-status').textContent=data.guestConnected?(client.role==='host'?'Bạn đã vào phòng. Bắt đầu thôi!':'Đã vào phòng. Chờ chủ phòng bắt đầu.'):'Đang chờ người chơi…';
-    $('start-online').hidden=client.role!=='host';$('start-online').disabled=!data.guestConnected;
-    if(data.phase==='playing') { if(view!=='game') {lastResult='';setView('game');} render(); }
-    else { for(const d of document.querySelectorAll('#result-dialog[open]')) d.close(); lastResult='';setView('room'); }
-  },message=>{
-    if(room!==client) return;
-    room=null;roomState=null;onlinePending=false;for(const d of document.querySelectorAll('dialog[open]'))d.close();setView('home');toast(message);
-  },message=>{onlinePending=false;toast(message);if(view==='game')render();});
-  room=client;
-  try { await client.connect(ticket); }
-  catch(error) {client.leave();if(room===client){room=null;roomState=null;}throw error;}
+function connectRoom(ticket) {
+  tick(); cancelAI();
+  if(saved&&!persist()) throw Error('Hãy lưu ván offline trước khi vào phòng.');
+  enterRoom(ticket);
 }
-$('room-code').onclick=async()=>{try{await navigator.clipboard.writeText(room.code);toast('Đã sao chép mã phòng.');}catch{toast(`Mã phòng: ${room.code}`);}};
+function enterRoom(ticket) {
+  function renderConnection() {
+    if(view==='game') { render(); return; }
+    $('room-status').textContent=connectionText() || (roomState.guestConnected
+      ? client.role==='host'?'Bạn đã vào phòng. Bắt đầu thôi!':'Đã vào phòng. Chờ chủ phòng bắt đầu.'
+      : 'Đang chờ người chơi…');
+    $('start-online').hidden=client.role!=='host';
+    $('start-online').disabled=onlineBlocked();
+  }
+  const client=new RoomClient(ticket,{
+    onState(data) {
+      if(room!==client) return;
+      roomState=data; onlinePending=false; hinted=-1; selected=-1;
+      $('room-code').textContent=data.code; $('room-rules').textContent=rulesText(data.rule);
+      if(data.phase==='playing') {
+        if(view!=='game') {lastResult='';setView('game');}
+      } else {
+        $('result-dialog').close(); lastResult='';
+        if(view!=='room') setView('room');
+      }
+      renderConnection();
+    },
+    onClose(message) {
+      if(room!==client) return;
+      room=null;roomState=null;onlinePending=false;
+      for(const d of document.querySelectorAll('dialog[open]')) d.close();
+      setView('home');toast(message);
+    },
+    onError(message) {
+      onlinePending=false;toast(message);renderConnection();
+    },
+    onReconnect() {
+      onlinePending=false;renderConnection();
+    },
+  });
+  room=client;
+  $('room-code').textContent=ticket.code;
+  $('room-rules').textContent='';
+  setView('room');
+  renderConnection();
+  client.connect();
+}
+$('room-code').onclick=async()=>{const code=room.code;try{await navigator.clipboard.writeText(code);toast('Đã sao chép mã phòng.');}catch{toast(`Mã phòng: ${code}`);}};
 $('start-online').onclick=()=>room?.send({type:'start'});
-window.addEventListener('pagehide',()=>{tick();if(!room&&saved)persist();room?.leave();});
-window.addEventListener('pageshow',event=>{if(event.persisted&&room?.closed){room=null;roomState=null;setView('home');toast('Phòng đã đóng khi bạn rời ứng dụng.');}});
-document.addEventListener('visibilitychange',()=>{tick();if(document.hidden&&!room&&saved)persist();lastTick=performance.now();});
+window.addEventListener('pagehide',()=>{tick();if(!room&&saved)persist();room?.suspend();});
+window.addEventListener('pageshow',()=>room?.connect());
+document.addEventListener('visibilitychange',()=>{
+  tick();
+  if(document.hidden&&!room&&saved)persist();
+  if(!document.hidden)room?.connect();
+  lastTick=performance.now();
+});
 window.addEventListener('storage',event=>{
   if(event.key!==SAVE_KEY) return;
   // Another tab owns the newest save. Stop input and load it before resuming.
   cancelAI();try{saved=readSave();corrupt=false;}catch{corrupt=true;}
   if(!room){setView('home');toast('Ván cờ đã thay đổi ở tab khác. Chọn Chơi tiếp để mở bản mới nhất.');}
 });
-window.addEventListener('online',renderHome);window.addEventListener('offline',renderHome);
+window.addEventListener('online',()=>{renderHome();room?.connect();});
+window.addEventListener('offline',()=>{renderHome();room?.suspend();});
 setInterval(tick,1000);
 let deferredInstall;
 window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();deferredInstall=event;$('install-app').hidden=false;});
@@ -261,10 +313,11 @@ const pwa=createPWA({
   prepare:async()=>{if(room||busy)return false;tick();locked=true;render();if(!persist()){locked=false;return false;}return true;},
   lock:value=>{locked=value;if(view==='game')render();},onError:toast,
 });
-// An update can be applied explicitly offline; a live room cannot survive a page
-// reload, so never offer Apply until the player has left that room.
+// Keep updates at the home boundary to avoid interrupting an online match.
 $('app-info').addEventListener('click',()=>{if(room){$('about-update').hidden=true;$('update-detail').textContent='Rời phòng online trước khi áp dụng cập nhật.';}});
-setView('home');
+const roomTicket=readRoomTicket();
+if(roomTicket) enterRoom(roomTicket);
+else setView('home');
 
 // Keep the board at one scale; dialogs can still scroll with a single finger.
 for(const type of ['gesturestart','gesturechange','gestureend']) {
