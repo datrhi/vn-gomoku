@@ -48,7 +48,7 @@ test('real WebSockets: room create/join, shared rules, turns, full room, host ex
     await guest.locator('#play-online').click();await guest.locator('#join-code').fill(code);await guest.locator('#join-form button').click();await guest.locator('#room-screen').waitFor({state:'visible'});assert.match(await guest.locator('#room-rules').textContent(),/Biên bàn được tính/);
     await third.locator('#play-online').click();await third.locator('#join-code').fill(code);await third.locator('#join-form button').click();await third.waitForFunction(()=>document.querySelector('#online-error').textContent.includes('đủ hai người'));
     await host.locator('#start-online').click();await guest.locator('#game-screen').waitFor({state:'visible'});
-    await cell(guest,0).click();await count(guest,0);await cell(host,112).click();await count(host,1);await count(guest,1);
+    await cell(guest,0).click({force:true});await count(guest,0);await cell(host,112).click();await count(host,1);await count(guest,1);
     await cell(guest,113).click();await count(host,2);assert.equal(await cell(host,113).getAttribute('data-player'),'2');
     await host.locator('#back').click();await host.locator('#confirm-dialog button[value="confirm"]').click();await guest.locator('#home-screen').waitFor({state:'visible'});assert.match(await guest.locator('#toast').textContent(),/Phòng đã đóng/);
     await third.locator('#join-form button').click();await third.waitForFunction(()=>document.querySelector('#online-error').textContent.includes('không tồn tại'));

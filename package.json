@@ -19,7 +19,7 @@
     "deploy": "npx wrangler@4 deploy"
   },
   "devDependencies": {
-    "@playwright/test": "1.51.1",
-    "wrangler": "^4.171.0"
+    "@playwright/test": "1.56.1",
+    "wrangler": "4.171.0"
   }
 }

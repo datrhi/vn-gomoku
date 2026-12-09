@@ -19,7 +19,7 @@ try {
   if (value) settings = { rule: validateRule(value.rule), difficulty: Math.max(0,Math.min(4,Number(value.difficulty)||0)), human: value.human === 2 ? 2 : 1 };
 } catch {}
 const current = () => room && roomState ? { ...roomState, mode:'online', human:room.role === 'host' ? 1 : 2,
-  elapsed: roomState.started ? Math.max(0,(Date.now()-roomState.started)/1000) : 0 } : saved;
+  elapsed: roomState.started ? Math.max(0,((roomState.finished||Date.now())-roomState.started)/1000) : 0 } : saved;
 function toast(text) { clearTimeout(toastTimer); $('toast').textContent=text; $('toast').hidden=false; toastTimer=setTimeout(()=>$('toast').hidden=true,5000); }
 function persist() {
   if (!saved) return true;
@@ -161,7 +161,7 @@ async function home() {
   if(room) {
     if(!await confirm('Rời phòng?',room.role==='host'?'Bạn là chủ phòng. Rời phòng sẽ đóng phòng và đưa người chơi còn lại về trang chính.':'Bạn sẽ rời ván online và quay về trang chính.')) return;
     room.leave(); room=null; roomState=null; onlinePending=false;
-  } else { tick(); cancelAI(); if(saved&&!persist()) return; }
+  } else { tick(); cancelAI(); if(saved&&!persist()) {render();void maybeAI();return;} }
   for(const d of document.querySelectorAll('dialog[open]')) d.close();
   setView('home');
 }

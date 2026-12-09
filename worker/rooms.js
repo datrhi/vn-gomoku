@@ -12,7 +12,7 @@ export class CaroRoom {
   connected(role) { return this.sockets().some(ws => ws.deserializeAttachment()?.role === role); }
   snapshot(role) {
     return { type: 'state', code: this.room.code, role, rule: this.room.rule, moves: this.room.moves,
-      phase: this.room.phase, started: this.room.started, hostConnected: this.connected('host'), guestConnected: this.connected('guest') };
+      phase: this.room.phase, started: this.room.started, finished: this.room.finished, hostConnected: this.connected('host'), guestConnected: this.connected('guest') };
   }
   broadcast() {
     if (!this.room) return;
@@ -94,7 +94,7 @@ export class CaroRoom {
       const p = position(this.room.moves, this.room.rule);
       if (data.type === 'start' && this.room.phase !== 'lobby') return this.reject(ws, 'Ván đã bắt đầu.');
       if (data.type === 'rematch' && !(p.winner || p.draw)) return this.reject(ws, 'Hãy chơi hết ván hiện tại.');
-      this.room.moves = []; this.room.phase = 'playing'; this.room.started = Date.now();
+      this.room.moves = []; this.room.phase = 'playing'; this.room.started = Date.now(); this.room.finished = null;
       await this.save(); this.broadcast(); return;
     }
     if (data.type === 'move') {
@@ -103,6 +103,8 @@ export class CaroRoom {
       const player = role === 'host' ? 1 : 2;
       if (p.winner || p.draw || p.turn !== player || !Number.isInteger(data.move) || data.move < 0 || data.move >= 225 || p.board[data.move]) return this.reject(ws, 'Nước đi không hợp lệ hoặc chưa đến lượt.');
       this.room.moves.push(data.move);
+      const result = position(this.room.moves, this.room.rule);
+      if (result.winner || result.draw) this.room.finished = Date.now();
       await this.save(); this.broadcast(); return;
     }
     this.reject(ws, 'Lệnh không được hỗ trợ.');

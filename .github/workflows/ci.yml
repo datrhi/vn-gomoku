@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   check:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -29,7 +29,7 @@ jobs:
       - run: npm ci --ignore-scripts
       - name: Set up Rust and wasm-bindgen
         run: |
-          rustup show
+          rustup toolchain install 1.100.1 --profile minimal --target wasm32-unknown-unknown
           if ! command -v wasm-bindgen; then cargo install wasm-bindgen-cli --version 0.2.114 --locked; fi
       - name: Native engine tests
         run: npm run test:engine
@@ -52,7 +52,7 @@ jobs:
   deploy:
     needs: check
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     environment:
       name: production
       url: https://caro.hieuintech.com
