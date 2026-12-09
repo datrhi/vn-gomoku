@@ -1,5 +1,6 @@
 import { mkdir,cp,readFile,writeFile,rm,readdir } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
 import { dirname,resolve,join,relative } from 'node:path';
 const root=resolve(import.meta.dirname,'..');
 const {version:baseVersion}=JSON.parse(await readFile(join(root,'package.json'),'utf8'));
@@ -8,6 +9,10 @@ if(process.env.GITHUB_ACTIONS==='true'){
   const {GITHUB_RUN_NUMBER:n,GITHUB_RUN_ATTEMPT:a}=process.env;
   if(!/^[1-9][0-9]*$/.test(n||'')||!/^[1-9][0-9]*$/.test(a||''))throw Error('Invalid build version');
   appVersion+=`+build.${n}.${a}`;
+} else {
+  try { const commit=execFileSync('git',['rev-parse','--short=12','HEAD'],{cwd:root,encoding:'utf8',stdio:['ignore','pipe','ignore']}).trim();
+    if (/^[a-f0-9]{12}$/.test(commit)) appVersion+=`+git.${commit}`;
+  } catch { /* Source archives without Git keep their package version. */ }
 }
 await readFile(join(root,'app/wasm/gomoku_engine_bg.wasm')); // Fail early if the engine was not built.
 const dist=join(root,'dist');await rm(dist,{recursive:true,force:true});
