@@ -6,7 +6,8 @@ Offline-first PWA for `caro.hieuintech.com`.
 - **Online:** create a room, share a six-character code, and play with a friend. The host holds X and starts the match; the guest holds O. Server validates every turn and move.
 - **Rules per game:** enable/disable blocked ends, count board edges as blocks, and allow/disallow overlines. Defaults: exactly five; blocked at both ends does not win; edges are not blockers. No captures or Renju forbidden moves. Board size: 15 × 15.
 - **PWA:** full offline gameplay after the initial cache completes, versioned atomic updates, automatic/manual downloads, safe activation, install prompt and iOS Web Clip instructions.
-- **Mobile controls:** the board fits the visible viewport in portrait and landscape. Pinch/double-tap zoom is disabled. Tap a cell to preview its row/column, change or cancel the selection, then press **Đặt quân** to commit. Previews stay on the device and are never sent to the other player.
+- **Mobile controls:** the board fits the visible viewport in portrait and landscape. Pinch/double-tap zoom is disabled. Tap a cell to preview its row/column, change or cancel the selection, then press **Đặt quân** to commit. Previews are never sent to the other player. Timed online games store the active player’s preview privately on the server for timeout placement.
+- **Turn limit:** defaults to unlimited (`0`). Set an integer from 1 to 86400 seconds before starting any mode. Both sides get the same allowance per turn, shown above the board. At expiry, the selected empty square is committed; without a valid selection, a random empty square is used. Bot/hint work is cancelled on timeout and stale replies cannot add another move. Offline saves preserve remaining time; home pauses the offline clock and undo starts a full turn.
 - Offline games save locally and reopen on the home screen with **Chơi tiếp**. Online games are independent of the offline save.
 
 ## Bot and hints
@@ -41,7 +42,7 @@ The runner alternates colours, uses paired openings/rules, validates moves with 
 
 ## Room lifetime
 
-If either player disconnects, the room keeps the board and whose turn it is. The game shows who disconnected and pauses moves until both players reconnect. Players reconnect automatically when the network returns or when they reopen the app using the same browser profile. A room expires after both players have been offline for 24 hours.
+If either player disconnects, the room keeps the board and whose turn it is. The game shows who disconnected. Unlimited games pause moves until both players reconnect. Timed games keep their server deadline: the connected player can continue on their turn and the server auto-plays when either side runs out of time, including when both are offline. The next turn gets its full allowance; delayed alarms do not replay missed turns in a burst. Players reconnect automatically when the network returns or when they reopen the app using the same browser profile. A room expires after both players have been offline for 24 hours.
 
 When the host explicitly leaves, the room closes. When the guest explicitly leaves, their slot opens and the host returns to the lobby. No spectators, accounts or matchmaking. Live online games do not apply app updates.
 
@@ -66,7 +67,7 @@ npx playwright install --with-deps chromium
 npm run test:browser
 ```
 
-Browser tests launch Wrangler locally and cover rule selection, local PvP, WASM bot, offline reload, real room create/join/turn validation/full rooms and host departure and reconnection after network loss or app closure. `PWA_CHROMIUM` can select an installed Chromium executable. `TEST_ORIGIN` can target an already-running local server.
+Browser tests launch Wrangler locally and cover rule selection, local PvP, WASM bot, offline reload, real room create/join/turn validation/full rooms and host departure and reconnection after network loss or app closure. Turn-limit coverage includes selected/random timeout moves, cancellation, offline save/undo, late bot responses, and timed WebSocket play across a disconnection. `PWA_CHROMIUM` can select an installed Chromium executable. `TEST_ORIGIN` can target an already-running local server.
 
 ## Deploy
 

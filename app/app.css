@@ -104,3 +104,12 @@ button:not(:disabled):active{filter:brightness(.94)}
   .move-preview{font-size:10px}
   .confirm-action{padding:8px!important;font-size:11px}
 }
+
+/* A turn clock inside the existing match bar keeps the mobile board size. */
+input[type=number]{width:100%;border:1px solid var(--line);border-radius:9px;background:var(--card);padding:12px;color:var(--ink);font:inherit}
+.match-bar .vs{text-align:center;flex-shrink:0}
+#turn-clock{display:block;font:600 13px/1.3 system-ui,sans-serif;font-variant-numeric:tabular-nums;color:var(--green);margin-top:3px}
+#turn-clock.urgent{color:var(--red)}
+
+/* Noninteractive feedback must not cover the board action touch targets. */
+#toast{pointer-events:none}

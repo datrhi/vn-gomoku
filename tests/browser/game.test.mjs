@@ -172,3 +172,74 @@ test('Master hints run in the real WASM worker offline and cancellation cannot a
     assert.deepEqual(p.errors,[]);
   }finally{await context.close();}
 });
+
+test('timed offline turns use the preview, random fallback, fresh undo clock and persisted remaining time', {timeout:30000}, async()=>{
+  const context=await browser.newContext({viewport:{width:320,height:568}}),p=await open(context);
+  try {
+    await p.locator('#play-local').click();
+    assert.equal(await p.locator('#turn-seconds').inputValue(),'0');
+    await p.locator('#turn-seconds').fill('2');await p.locator('#start-game').click();
+    assert.equal(await p.locator('#turn-clock').isVisible(),true);
+    await cell(p,112).click();await count(p,1);
+    assert.equal(await cell(p,112).getAttribute('data-player'),'1');
+    await count(p,2);
+    assert.equal(await p.locator('.cell[data-player="2"]').count(),1);
+    await p.locator('#undo').click();await count(p,1);
+    assert.equal(await p.locator('#turn-clock').textContent(),'2s');
+    await p.locator('#back').click();
+    await p.waitForTimeout(2200);await count(p,1);
+    await p.reload();await p.locator('#home-screen').waitFor({state:'visible'});
+    const stored=await p.evaluate(()=>JSON.parse(localStorage.getItem('vn-gomoku-game-v1')));
+    assert.equal(stored.turnSeconds,2);assert(stored.turnRemaining>0&&stored.turnRemaining<=2);
+    await p.locator('#continue-game').click();await count(p,1);
+    const empty=await p.locator('.cell[data-player="0"]').first().getAttribute('data-index');
+    await cell(p,empty).click();await p.locator('#cancel-move').click();
+    await count(p,2);
+    assert.equal(await p.evaluate(()=>document.documentElement.scrollHeight<=innerHeight+1),true);
+    assert.deepEqual(p.errors,[]);
+  } finally {await context.close();}
+});
+
+test('bot timeouts cancel late worker replies and give each side one move per turn', {timeout:30000}, async()=>{
+  const context=await browser.newContext();
+  await context.route('**/ai-worker.js',route=>route.fulfill({contentType:'text/javascript',body:'self.onmessage = e => setTimeout(() => self.postMessage({id:e.data.id,move:0}), 1700);'}));
+  const p=await open(context);
+  try {
+    await p.locator('#play-bot').click();await p.locator('#human').selectOption('2');
+    await p.locator('#turn-seconds').fill('1');await p.locator('#start-game').click();
+    await count(p,1);
+    const empty=await p.locator('.cell[data-player="0"]').first().getAttribute('data-index');
+    await cell(p,empty).click();await count(p,2);
+    assert.equal(await cell(p,empty).getAttribute('data-player'),'2');
+    await count(p,3);
+    assert.equal(await p.locator('.cell[data-player="1"]').count(),2);
+    assert.deepEqual(p.errors,[]);
+  } finally {await context.close();}
+});
+
+test('online timeout uses the server preview after disconnect and keeps both boards synchronized', {timeout:45000}, async()=>{
+  const a=await browser.newContext(),b=await browser.newContext();
+  const host=await open(a),guest=await open(b);
+  try {
+    await host.locator('#play-online').click();await host.locator('#create-room').click();
+    await host.locator('#turn-seconds').fill('3');await host.locator('#start-game').click();
+    await host.locator('#room-screen').waitFor({state:'visible'});
+    const code=await host.locator('#room-code').textContent();
+    await guest.locator('#play-online').click();await guest.locator('#join-code').fill(code);await guest.locator('#join-form button').click();
+    await guest.locator('#room-screen').waitFor({state:'visible'});
+    await guest.waitForFunction(()=>document.getElementById('room-rules').textContent.includes('Mỗi lượt 3 giây'));
+    assert.match(await guest.locator('#room-rules').textContent(),/Mỗi lượt 3 giây/);
+    await host.locator('#start-online').click();await host.locator('#game-screen').waitFor({state:'visible'});
+    await cell(host,112).click();
+    // Let the preview reach the server before simulating a physical network loss.
+    await host.waitForTimeout(150);
+    await a.setOffline(true);
+    await count(guest,1);assert.equal(await cell(guest,112).getAttribute('data-player'),'1');
+    await cell(guest,113).click();await guest.locator('#confirm-move').click();await count(guest,2);
+    await a.setOffline(false);
+    await count(host,2);
+    assert.equal(await cell(host,113).getAttribute('data-player'),'2');
+    assert.equal(await host.locator('#third-stat').textContent(),code);
+    assert.deepEqual([...host.errors,...guest.errors],[]);
+  } finally {await a.close();await b.close();}
+});

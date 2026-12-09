@@ -12,12 +12,12 @@ export default {
       if (url.pathname === '/api/rooms' && request.method === 'POST') {
         const body = await request.text();
         if (body.length > 4096) return json({error:'Yêu cầu quá lớn.'},413);
-        const { rule } = JSON.parse(body);
+        const { rule, turnSeconds } = JSON.parse(body);
         for (let attempt = 0; attempt < 5; attempt++) {
           const bytes = crypto.getRandomValues(new Uint8Array(6));
           const code = [...bytes].map(n => alphabet[n % alphabet.length]).join('');
           const stub = env.ROOMS.get(env.ROOMS.idFromName(code));
-          const response = await stub.fetch(new Request('https://room/create',{method:'POST',body:JSON.stringify({code,rule})}));
+          const response = await stub.fetch(new Request('https://room/create',{method:'POST',body:JSON.stringify({code,rule,turnSeconds})}));
           if (response.status !== 409) return response;
         }
         return json({error:'Chưa tạo được phòng, vui lòng thử lại.'},503);
