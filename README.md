@@ -47,7 +47,9 @@ npx wrangler login
 npm run deploy
 ```
 
-The Cloudflare account must manage `hieuintech.com` and have Workers/Durable Objects available. The workflow tests and builds once, uploads `dist`, then deploys that artifact when `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` repository secrets are configured. If secrets are absent, CI checks still run and its summary reports that deployment is pending. Cloudflare Workers Builds can alternatively use `npm run build` then `npm run deploy`; the checked-in WASM avoids requiring Rust in that build environment.
+The Cloudflare account must manage `hieuintech.com` and have Workers/Durable Objects available. The workflow tests and builds once, uploads `dist`, then deploys that artifact using the `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` repository secrets. Missing secrets fail deployment. The token has Individual Workers Editor access to **vn-gomoku only** and expires December 9, 2027. Deployment uploads a uniquely tagged version and activates that exact version at 100%, preserving the domain configured in the dashboard. Cloudflare Workers Builds can alternatively use `npm run build` then `npm run deploy`; the checked-in WASM avoids requiring Rust in that build environment.
+
+Initial provisioning and new Durable Object migrations require `npx wrangler deploy` with an appropriately authorized operator. The initial `v1` migration is already applied. Routine CI uses the versions API, so it needs no zone-wide permission to change domains. Manage `caro.hieuintech.com` in the Worker dashboard.
 
 Set `APP_ORIGIN` when building for a different production domain so the iOS Web Clip points to that origin. Use separate origins for separate applications; PWA cache/storage IDs are also prefixed `vn-gomoku`.
 

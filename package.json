@@ -16,7 +16,7 @@
     "test:engine": "cargo test --manifest-path engine/Cargo.toml --locked",
     "test:browser": "node --test tests/browser/*.test.mjs",
     "check": "node scripts/check-syntax.mjs",
-    "deploy": "npx wrangler@4 deploy"
+    "deploy": "node scripts/deploy.mjs"
   },
   "devDependencies": {
     "@playwright/test": "1.56.1",
