@@ -22,7 +22,7 @@ export default {
         }
         return json({error:'Chưa tạo được phòng, vui lòng thử lại.'},503);
       }
-      const match = url.pathname.match(/^\/api\/rooms\/([^/]+)\/(join|socket)$/);
+      const match = url.pathname.match(/^\/api\/rooms\/([^/]+)\/(join|socket|session|leave)$/);
       if (!match || !ROOM_PATTERN.test(match[1])) return json({error:'Mã phòng không hợp lệ.'},404);
       const stub = env.ROOMS.get(env.ROOMS.idFromName(match[1]));
       const target = new URL(`https://room/${match[2]}`); target.search = url.search;

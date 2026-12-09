@@ -50,7 +50,7 @@ test('real WebSockets: room create/join, shared rules, turns, full room, host ex
   try {
     await host.locator('#play-online').click();await host.locator('#create-room').click();await host.locator('#edge-blocked').check();await host.locator('#start-game').click();
     await host.locator('#room-screen').waitFor({state:'visible'});const code=await host.locator('#room-code').textContent();assert.match(code,/^[A-HJ-NP-Z2-9]{6}$/);
-    await guest.locator('#play-online').click();await guest.locator('#join-code').fill(code);await guest.locator('#join-form button').click();await guest.locator('#room-screen').waitFor({state:'visible'});assert.match(await guest.locator('#room-rules').textContent(),/Biên bàn được tính/);
+    await guest.locator('#play-online').click();await guest.locator('#join-code').fill(code);await guest.locator('#join-form button').click();await guest.locator('#room-screen').waitFor({state:'visible'});await guest.waitForFunction(()=>document.querySelector('#room-rules').textContent.includes('Biên bàn được tính'));
     await third.locator('#play-online').click();await third.locator('#join-code').fill(code);await third.locator('#join-form button').click();await third.waitForFunction(()=>document.querySelector('#online-error').textContent.includes('đủ hai người'));
     await host.locator('#start-online').click();await guest.locator('#game-screen').waitFor({state:'visible'});
     await cell(guest,0).click({force:true});await count(guest,0);await cell(host,112).click();await count(guest,0);assert.equal(await guest.locator('.cell.selected').count(),0);await host.locator('#confirm-move').click();await count(host,1);await count(guest,1);
@@ -60,12 +60,48 @@ test('real WebSockets: room create/join, shared rules, turns, full room, host ex
     assert.deepEqual([...host.errors,...guest.errors,...third.errors],[]);
   }finally{await a.close();await b.close();await c.close();}
 });
-test('host browser/network disconnect closes room and removes guests',{timeout:60000},async()=>{
-  const a=await browser.newContext(),b=await browser.newContext();const host=await open(a),guest=await open(b);
+test('real WebSockets: guest network loss and host app closure preserve the same match',{timeout:90000},async()=>{
+  const a=await browser.newContext(),b=await browser.newContext();
+  let host=await open(a);
+  const guest=await open(b);
   try {
-    await host.locator('#play-online').click();await host.locator('#create-room').click();await host.locator('#start-game').click();await host.locator('#room-screen').waitFor({state:'visible'});const code=await host.locator('#room-code').textContent();
-    await guest.locator('#play-online').click();await guest.locator('#join-code').fill(code);await guest.locator('#join-form button').click();await guest.locator('#room-screen').waitFor({state:'visible'});
-    await host.close();await guest.locator('#home-screen').waitFor({state:'visible'});assert.match(await guest.locator('#toast').textContent(),/đóng/);
+    await host.locator('#play-online').click();
+    await host.locator('#create-room').click();
+    await host.locator('#start-game').click();
+    await host.locator('#room-screen').waitFor({state:'visible'});
+    const code=await host.locator('#room-code').textContent();
+    await guest.locator('#play-online').click();
+    await guest.locator('#join-code').fill(code);
+    await guest.locator('#join-form button').click();
+    await host.locator('#start-online').click();
+    await guest.locator('#game-screen').waitFor({state:'visible'});
+    await play(host,112);
+    await count(guest,1);
+
+    await b.setOffline(true);
+    await host.waitForFunction(()=>document.querySelector('#turn-status').textContent.includes('Người tham gia mất kết nối'));
+    await count(host,1);
+    await b.setOffline(false);
+    await guest.waitForFunction(()=>document.querySelector('#turn-status').textContent.includes('Bạn đi'));
+    await play(guest,113);
+    await count(host,2);
+
+    await host.close();
+    await guest.waitForFunction(()=>document.querySelector('#turn-status').textContent.includes('Chủ phòng mất kết nối'));
+    await count(guest,2);
+    host=await open(a);
+    await host.locator('#game-screen').waitFor({state:'visible'});
+    await count(host,2);
+    assert.equal(await host.locator('#third-stat').textContent(),code);
+    await play(host,114);
+    await count(guest,3);
+
+    await guest.reload();
+    await guest.locator('#game-screen').waitFor({state:'visible'});
+    await count(guest,3);
+    await play(guest,115);
+    await count(host,4);
+    assert.deepEqual([...host.errors,...guest.errors],[]);
   }finally{await a.close();await b.close();}
 });
 
