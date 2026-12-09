@@ -31,7 +31,11 @@ test('mobile offline modes: layout, rule selection, winner, undo, restore, WASM 
     await p.locator('#result-board').click();await p.locator('#undo').click();await count(p,8);assert.equal(await p.locator('#result-dialog').isVisible(),false);
     await p.reload();await p.locator('#home-screen').waitFor({state:'visible'});await p.locator('#continue-game').click();await count(p,8);
     await p.locator('#back').click();await start(p,'bot');await cell(p,112).click();await count(p,2);
-    assert.equal(await p.locator('.cell[data-player="2"]').count(),1);await p.locator('#undo').click();await count(p,0);
+    assert.equal(await p.locator('.cell[data-player="2"]').count(),1);
+    const geometry=await p.locator('#board').evaluate(board=>({width:board.clientWidth,height:board.clientHeight,rows:[...board.children].filter((_,i)=>i%15===0).map(c=>c.getBoundingClientRect().height)}));
+    assert(Math.abs(geometry.width-geometry.height)<2,'board stays square after placing marks');
+    assert(Math.max(...geometry.rows)-Math.min(...geometry.rows)<1,'occupied rows remain the same size as empty rows');
+    await p.locator('#undo').click();await count(p,0);
     await p.locator('#app-info').click();await p.waitForFunction(()=>!document.getElementById('check-updates').disabled);await p.evaluate(async()=>{await navigator.serviceWorker.ready;});await p.locator('#about-dialog .close').click();
     await context.setOffline(true);await p.reload();await p.locator('#home-screen').waitFor({state:'visible'});await p.locator('#continue-game').click();await cell(p,112).click();await count(p,2);
     assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
