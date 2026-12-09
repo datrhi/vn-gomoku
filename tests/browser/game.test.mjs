@@ -105,3 +105,28 @@ test('mobile viewport fits and selecting, correcting or cancelling never commits
     assert.deepEqual(p.errors,[]);
   }finally{await context.close();}
 });
+
+test('Master hints run in the real WASM worker offline and cancellation cannot affect a reopened game',{timeout:60000},async()=>{
+  const context=await browser.newContext({viewport:{width:390,height:844}});
+  await context.addInitScript(()=>{
+    const Original=window.Worker;window.aiRequests=[];
+    window.Worker=class extends Original {
+      postMessage(data,...args){window.aiRequests.push(data);return super.postMessage(data,...args);}
+    };
+  });
+  const p=await open(context);
+  try {
+    await start(p);
+    for(const move of [112,111,96,97])await play(p,move);
+    await p.locator('#hint').click();await p.locator('.cell.hinted').waitFor();
+    assert.equal(await p.evaluate(()=>aiRequests.at(-1).difficulty),4);
+    assert.equal(await p.locator('.cell.hinted').getAttribute('data-player'),'0');await count(p,4);
+    await p.evaluate(async()=>{await navigator.serviceWorker.ready;});
+    await context.setOffline(true);await p.reload();await p.locator('#continue-game').click();
+    await p.locator('#hint').click();await p.locator('.cell.hinted').waitFor();
+    assert.equal(await p.evaluate(()=>aiRequests.at(-1).difficulty),4);await count(p,4);
+    await p.locator('#hint').click();await p.locator('#back').click();await p.locator('#continue-game').click();
+    await count(p,4);assert.equal(await p.locator('#hint').isEnabled(),true);
+    assert.deepEqual(p.errors,[]);
+  }finally{await context.close();}
+});

@@ -1,155 +1,135 @@
 use crate::board::{Board, Cell, SIZE};
+const AXES: [(i32, i32); 4] = [(1, 0), (0, 1), (1, 1), (1, -1)];
 
-/// Pattern scores for consecutive stones in a line
-const SCORE_FIVE: i32 = 1_000_000;
-const SCORE_OPEN_FOUR: i32 = 50_000;
-const SCORE_HALF_FOUR: i32 = 5_000;
-const SCORE_OPEN_THREE: i32 = 5_000;
-const SCORE_HALF_THREE: i32 = 500;
-const SCORE_OPEN_TWO: i32 = 200;
-const SCORE_HALF_TWO: i32 = 50;
-
-fn pattern_score(count: usize, open_ends: usize) -> i32 {
-    match (count, open_ends) {
-        (5.., _) => SCORE_FIVE,
-        (4, 2) => SCORE_OPEN_FOUR,
-        (4, 1) => SCORE_HALF_FOUR,
-        (3, 2) => SCORE_OPEN_THREE,
-        (3, 1) => SCORE_HALF_THREE,
-        (2, 2) => SCORE_OPEN_TWO,
-        (2, 1) => SCORE_HALF_TWO,
+fn at(board: &Board, x: i32, y: i32) -> Option<Cell> {
+    if x >= 0 && y >= 0 && x < SIZE as i32 && y < SIZE as i32 {
+        Some(board.get(x as usize, y as usize))
+    } else {
+        None
+    }
+}
+// Five-cell windows detect broken threes/fours as well as consecutive runs.
+// Reject windows that cannot become a win under the actual selected rules.
+fn window(board: &Board, x: i32, y: i32, dx: i32, dy: i32, player: Cell) -> i32 {
+    let mut count = 0;
+    for i in 0..5 {
+        match at(board, x + dx * i, y + dy * i) {
+            Some(c) if c == player => count += 1,
+            Some(Cell::Empty) => {}
+            _ => return 0,
+        }
+    }
+    let ends = [at(board, x - dx, y - dy), at(board, x + 5 * dx, y + 5 * dy)];
+    if board.rule & 4 == 0 && ends.contains(&Some(player)) {
+        return 0;
+    }
+    if board.rule & 1 != 0
+        && ends
+            .iter()
+            .all(|&c| c == Some(player.opponent()) || c.is_none() && board.rule & 2 != 0)
+    {
+        return 0;
+    }
+    match count {
+        5 => 1_000_000,
+        4 => 12_000,
+        3 => 800,
+        2 => 60,
+        1 => 4,
         _ => 0,
     }
 }
 
 pub fn evaluate(board: &Board, player: Cell) -> i32 {
-    let opponent = player.opponent();
-    let mut score = 0i32;
-
-    let directions: [(i32, i32); 4] = [(1, 0), (0, 1), (1, 1), (1, -1)];
-
+    let mut score = 0;
     for y in 0..SIZE {
         for x in 0..SIZE {
-            let cell = board.get(x, y);
-            if cell == Cell::Empty {
-                continue;
+            for (dx, dy) in AXES {
+                score += window(board, x as i32, y as i32, dx, dy, player)
+                    - window(board, x as i32, y as i32, dx, dy, player.opponent());
             }
-
-            for &(dx, dy) in &directions {
-                let px = x as i32 - dx;
-                let py = y as i32 - dy;
-                if px >= 0 && px < SIZE as i32 && py >= 0 && py < SIZE as i32 {
-                    if board.get(px as usize, py as usize) == cell {
-                        continue;
-                    }
-                }
-
-                let (count, open_ends) = count_line(board, x, y, dx, dy, cell);
-                let ps = if count >= 5 {
-                    if board.check_winner_at(x, y) == Some(cell) {
-                        SCORE_FIVE
-                    } else {
-                        0
-                    }
-                } else {
-                    pattern_score(count, open_ends)
-                };
-
-                if cell == player {
-                    score += ps;
-                } else if cell == opponent {
-                    score -= ps;
-                }
-            }
-
-            if cell == player {
-                let center_dist = ((x as i32 - 7).abs() + (y as i32 - 7).abs()) as i32;
-                score += (14 - center_dist).max(0);
-            } else if cell == opponent {
-                let center_dist = ((x as i32 - 7).abs() + (y as i32 - 7).abs()) as i32;
-                score -= (14 - center_dist).max(0);
+            let bonus = 14 - (x as i32 - 7).abs() - (y as i32 - 7).abs();
+            if board.get(x, y) == player {
+                score += bonus;
+            } else if board.get(x, y) == player.opponent() {
+                score -= bonus;
             }
         }
     }
-
-    score
+    // Heuristics must never be confused with a proven mate.
+    score.clamp(-1_000_000, 1_000_000)
 }
 
-fn count_line(board: &Board, x: usize, y: usize, dx: i32, dy: i32, stone: Cell) -> (usize, usize) {
-    let mut count = 0;
-    let mut nx = x as i32;
-    let mut ny = y as i32;
-
-    while nx >= 0 && nx < SIZE as i32 && ny >= 0 && ny < SIZE as i32 {
-        if board.get(nx as usize, ny as usize) != stone {
-            break;
-        }
-        count += 1;
-        nx += dx;
-        ny += dy;
+pub fn move_score(board: &mut Board, x: usize, y: usize, player: Cell) -> i32 {
+    board.place(x, y, player).unwrap();
+    if board.check_winner_at(x, y) == Some(player) {
+        board.undo(x, y);
+        return 2_000_000;
     }
-
-    let mut open_ends = 0;
-
-    if nx >= 0 && nx < SIZE as i32 && ny >= 0 && ny < SIZE as i32 {
-        if board.get(nx as usize, ny as usize) == Cell::Empty {
-            open_ends += 1;
+    let mut score = 0;
+    let mut forcing_axes = 0;
+    for (dx, dy) in AXES {
+        let mut axis = 0;
+        for offset in 0..5 {
+            axis += window(
+                board,
+                x as i32 - dx * offset,
+                y as i32 - dy * offset,
+                dx,
+                dy,
+                player,
+            );
         }
-    }
-
-    let bx = x as i32 - dx;
-    let by = y as i32 - dy;
-    if bx >= 0 && bx < SIZE as i32 && by >= 0 && by < SIZE as i32 {
-        if board.get(bx as usize, by as usize) == Cell::Empty {
-            open_ends += 1;
+        if axis >= 12_000 {
+            forcing_axes += 1;
         }
+        score += axis;
     }
-
-    (count, open_ends)
+    if forcing_axes >= 2 {
+        score += 60_000;
+    }
+    board.undo(x, y);
+    score + (14 - (x as i32 - 7).abs() - (y as i32 - 7).abs())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::board::{Board, Cell};
-
     #[test]
-    fn test_empty_board_score_zero() {
-        let board = Board::new();
-        assert_eq!(evaluate(&board, Cell::Black), 0);
+    fn scores_center_and_longer_lines() {
+        let mut b = Board::new();
+        assert_eq!(evaluate(&b, Cell::Black), 0);
+        b.place(7, 7, Cell::Black).unwrap();
+        assert!(evaluate(&b, Cell::Black) > 0);
+        b.place(8, 7, Cell::Black).unwrap();
+        let two = evaluate(&b, Cell::Black);
+        b.place(9, 7, Cell::Black).unwrap();
+        assert!(evaluate(&b, Cell::Black) > two);
+        assert_eq!(evaluate(&b, Cell::Black), -evaluate(&b, Cell::White));
     }
-
     #[test]
-    fn test_center_bonus() {
-        let mut board = Board::new();
-        board.place(7, 7, Cell::Black).unwrap();
-        let score = evaluate(&board, Cell::Black);
-        assert!(score > 0);
+    fn broken_four_is_a_real_threat() {
+        let mut b = Board::new();
+        for x in [4, 5, 7, 8] {
+            b.place(x, 7, Cell::Black).unwrap();
+        }
+        assert!(evaluate(&b, Cell::Black) >= 12_000);
+        assert!(move_score(&mut b, 6, 7, Cell::Black) >= 2_000_000);
     }
-
     #[test]
-    fn test_three_in_row_scores_higher_than_two() {
-        let mut board2 = Board::new();
-        board2.place(7, 7, Cell::Black).unwrap();
-        board2.place(8, 7, Cell::Black).unwrap();
-
-        let mut board3 = Board::new();
-        board3.place(7, 7, Cell::Black).unwrap();
-        board3.place(8, 7, Cell::Black).unwrap();
-        board3.place(9, 7, Cell::Black).unwrap();
-
-        let score2 = evaluate(&board2, Cell::Black);
-        let score3 = evaluate(&board3, Cell::Black);
-        assert!(score3 > score2, "three({score3}) should beat two({score2})");
-    }
-
-    #[test]
-    fn test_opponent_stones_negative() {
-        let mut board = Board::new();
-        board.place(7, 7, Cell::White).unwrap();
-        board.place(8, 7, Cell::White).unwrap();
-        board.place(9, 7, Cell::White).unwrap();
-        let score = evaluate(&board, Cell::Black);
-        assert!(score < 0);
+    fn blocked_five_and_overline_are_not_scored_as_wins() {
+        let mut b = Board::with_rule(1);
+        for x in 4..9 {
+            b.place(x, 7, Cell::Black).unwrap();
+        }
+        for x in [3, 9] {
+            b.place(x, 7, Cell::White).unwrap();
+        }
+        assert!(evaluate(&b, Cell::Black).abs() < 1_000_000);
+        let mut b = Board::with_rule(0);
+        for x in [3, 4, 5, 7, 8] {
+            b.place(x, 7, Cell::Black).unwrap();
+        }
+        assert!(move_score(&mut b, 6, 7, Cell::Black) < 2_000_000);
     }
 }

@@ -9,6 +9,36 @@ Offline-first PWA for `caro.hieuintech.com`.
 - **Mobile controls:** the board fits the visible viewport in portrait and landscape. Pinch/double-tap zoom is disabled. Tap a cell to preview its row/column, change or cancel the selection, then press **Đặt quân** to commit. Previews stay on the device and are never sent to the other player.
 - Offline games save locally and reopen on the home screen with **Chơi tiếp**. Online games are independent of the offline save.
 
+## Bot and hints
+
+The engine runs locally in a cancellable Web Worker, with no AI server or model download. Hints always use Master, including in Easy/Medium games. Online hints stay disabled.
+
+- Negamax/alpha-beta with iterative deepening, principal-variation move ordering, a fixed 65,536-entry transposition table and incremental Zobrist keys. Keys include the rules and side to move; the table lives for one request.
+- Five-cell window evaluation recognizes broken threes/fours and rejects blocked-end and overline patterns that cannot win under the selected rules.
+- Immediate wins/defences are examined before candidate pruning. Threatened positions at the depth horizon get up to four defensive extensions.
+- Expert and Master also search continuous-four attacks (VCF). A successful proof checks every legal defender reply, including a counter-win or closing the far end of a Caro line. Budget exhaustion means unknown, not a proven loss. This is not a complete Gomoku solver, VCT or NNUE.
+
+| Level | Maximum regular depth (plies) | Candidates/node | Positional allowance | Extra VCF allowance |
+|---|---:|---:|---:|---:|
+| Easy | 1 | 18 | 100 ms / 500 nodes | — |
+| Medium | 2 | 18 | 250 ms / 3,000 nodes | — |
+| Hard | 4 | 18 | 650 ms / 12,000 nodes | — |
+| Expert | 6 | 20 | 1,200 ms / 35,000 nodes | 400 ms / 11,666 work units; up to 10 attacks |
+| Master | 10 | 24 | 2,000 ms / 90,000 nodes | 667 ms / 30,000 work units; up to 16 attacks |
+
+Time/node limits stop at whichever comes first. Wall time is sampled every 64 work units, so these are approximate search allowances, not UI deadlines. Easy/Medium retain score noise. Only completed depth iterations replace the last result; undo/home/new game terminate the worker and reject stale replies.
+
+Rapfi was evaluated as an alternative. Its upstream rules are Freestyle, Standard and Renju; they do not implement this app's selectable blocked ends/edge semantics. This change therefore improves the existing MIT Rust engine rather than silently using Gomoku rules in a Caro game. No guarantee of a first-player win is made.
+
+For a paired, reproducible native comparison, build `engine/examples/arena.rs` in both this branch and a baseline checkout (copy the example into the baseline), then run:
+
+```sh
+cargo build --manifest-path engine/Cargo.toml --release --example arena
+node scripts/benchmark-ai.mjs /path/to/baseline/arena engine/target/release/examples/arena 4
+```
+
+The runner alternates colours, uses paired openings/rules, validates moves with the JavaScript rules, and reports timings and outcomes. An 80-ply cutoff is reported as unfinished, never a draw. Small samples do not establish a win rate or Elo. The initial [four-game native sample](benchmarks/2026-12-09-native.json) finished 3–1 for this engine; mean move times were 1,372 ms (new) and 149 ms (baseline). These are their configured Master budgets, not an equal-runtime comparison or an iOS/Android measurement.
+
 ## Room lifetime
 
 The room is owned by its creator. Leaving, closing/reloading the host page, or a detected host socket disconnect closes all sockets and deletes the room. A silent network loss expires after the heartbeat grace (at most about 60 seconds). Mobile browsers suspending the host may also expire the room. There is no host transfer or reconnection to a deleted room.

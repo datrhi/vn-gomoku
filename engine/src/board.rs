@@ -22,6 +22,7 @@ pub struct Board {
     cells: [[Cell; SIZE]; SIZE],
     move_count: usize,
     pub rule: u8,
+    hash: u64,
 }
 
 impl Board {
@@ -30,6 +31,7 @@ impl Board {
             cells: [[Cell::Empty; SIZE]; SIZE],
             move_count: 0,
             rule: 4,
+            hash: 0,
         }
     }
 
@@ -51,12 +53,14 @@ impl Board {
         if self.cells[y][x] != Cell::Empty {
             return Err("cell occupied");
         }
+        self.hash ^= stone_key(x, y, stone);
         self.cells[y][x] = stone;
         self.move_count += 1;
         Ok(())
     }
 
     pub fn undo(&mut self, x: usize, y: usize) {
+        self.hash ^= stone_key(x, y, self.cells[y][x]);
         self.cells[y][x] = Cell::Empty;
         self.move_count -= 1;
     }
@@ -167,9 +171,23 @@ impl Board {
         candidates
     }
 
+    /// Incremental Zobrist key; rules and side-to-move are added by search.
+    pub fn hash(&self) -> u64 {
+        self.hash
+    }
+
     pub fn cells(&self) -> &[[Cell; SIZE]; SIZE] {
         &self.cells
     }
+}
+
+// Deterministic SplitMix64 keys avoid a random table or extra WASM imports.
+fn stone_key(x: usize, y: usize, stone: Cell) -> u64 {
+    let mut z = ((y * SIZE + x) * 2 + if stone == Cell::Black { 1 } else { 2 }) as u64;
+    z = z.wrapping_add(0x9e3779b97f4a7c15);
+    z = (z ^ (z >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94d049bb133111eb);
+    z ^ (z >> 31)
 }
 
 #[cfg(test)]
