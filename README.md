@@ -6,6 +6,7 @@ Offline-first PWA for `caro.hieuintech.com`.
 - **Online:** create a room, share a six-character code, and play with a friend. The host holds X and starts the match; the guest holds O. Server validates every turn and move.
 - **Rules per game:** enable/disable blocked ends, count board edges as blocks, and allow/disallow overlines. Defaults: exactly five; blocked at both ends does not win; edges are not blockers. No captures or Renju forbidden moves. Board size: 15 × 15.
 - **PWA:** full offline gameplay after the initial cache completes, versioned atomic updates, automatic/manual downloads, safe activation, install prompt and iOS Web Clip instructions.
+- **Mobile controls:** the board fits the visible viewport in portrait and landscape. Pinch/double-tap zoom is disabled. Tap a cell to preview its row/column, change or cancel the selection, then press **Đặt quân** to commit. Previews stay on the device and are never sent to the other player.
 - Offline games save locally and reopen on the home screen with **Chơi tiếp**. Online games are independent of the offline save.
 
 ## Room lifetime

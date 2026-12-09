@@ -10,7 +10,7 @@ const levels = ['Dễ','Vừa','Khó','Cao thủ','Bậc thầy'];
 const ai = new AIClient();
 let saved = null, corrupt = false, view = 'home', setupMode = 'bot', busy = false, aiFailed = false;
 let room = null, roomState = null, onlineConnecting = false, onlinePending = false, locked = false;
-let aiEpoch = 0;
+let aiEpoch = 0, selected = -1;
 let lastTick = performance.now(), toastTimer, hinted = -1, lastResult = '', saveFailed = false;
 let settings = { rule: { ...DEFAULT_RULE }, difficulty: 1, human: 1 };
 try { saved = readSave(); } catch { corrupt = true; toast('Chưa đọc được ván cũ. Bản gốc sẽ được giữ để khôi phục.'); }
@@ -37,7 +37,7 @@ function tick() {
 function formatTime(seconds) { const n=Math.floor(seconds); return `${String(Math.floor(n/60)).padStart(2,'0')}:${String(n%60).padStart(2,'0')}`; }
 function rulesText(rule) { return `${rule.overline ? 'Từ 5 quân liên tiếp là thắng' : 'Đúng 5 quân liên tiếp mới thắng'}. ${rule.blockedEnds ? 'Bị chặn cả hai đầu thì chưa thắng. '+(rule.edgeBlocked?'Biên bàn được tính là chặn.':'Biên bàn không tính là chặn.') : 'Không xét chặn hai đầu.'}`; }
 function setView(next) {
-  tick(); view=next; lastTick=performance.now();
+  tick(); selected=-1; view=next; document.body.dataset.view=next; lastTick=performance.now();
   $('home-screen').hidden=next!=='home'; $('game-screen').hidden=next!=='game'; $('room-screen').hidden=next!=='room';
   renderHome();
 }
@@ -50,20 +50,37 @@ const cells=[];
 for(let i=0;i<225;i++) {
   const button=document.createElement('button'); button.type='button'; button.className='cell'; button.dataset.index=i;
   button.tabIndex=i===112?0:-1; button.ariaLabel=`Hàng ${Math.floor(i/15)+1}, cột ${i%15+1}, ô trống`;
-  button.addEventListener('click',()=>void place(i)); cells.push(button); $('board').append(button);
+  button.addEventListener('click',()=>selectMove(i)); cells.push(button); $('board').append(button);
 }
 $('board').addEventListener('keydown',event=>{
   const index=Number(event.target.dataset.index); if (!Number.isInteger(index)) return;
   const delta={ArrowLeft:-1,ArrowRight:1,ArrowUp:-15,ArrowDown:15}[event.key];
   if (delta!==undefined) { event.preventDefault(); const next=Math.max(0,Math.min(224,index+delta)); cells[index].tabIndex=-1; cells[next].tabIndex=0; cells[next].focus(); }
 });
+function selectMove(index) {
+  const state=current();
+  if(!state || busy || onlinePending || !canPlay(state,view,locked)) return;
+  if(position(state.moves,state.rule).board[index]) return;
+  selected=index; render();
+}
+$('confirm-move').onclick=()=>{ if(selected>=0) void place(selected); };
+$('cancel-move').onclick=()=>{ selected=-1; render(); };
 function render() {
   const state=current(); if (!state) return;
   const p=position(state.moves,state.rule), online=state.mode==='online';
   const last=state.moves.at(-1);
+  if(busy || onlinePending || !canPlay(state,view,locked) || p.board[selected]) selected=-1;
+  const choosing=selected>=0;
+  $('confirm-move').disabled=!choosing;
+  $('cancel-move').disabled=!choosing;
+  $('selected-coordinate').textContent=choosing?`Hàng ${Math.floor(selected/15)+1} · Cột ${selected%15+1}`:'Chạm ô để chọn trước';
+  $('preview-piece').textContent=choosing?symbols[p.turn]:'';
+  $('preview-piece').dataset.player=p.turn;
   for(let i=0;i<225;i++) {
     const cell=cells[i], player=p.board[i], changed=cell.dataset.player!==String(player);
-    cell.dataset.player=player; cell.textContent=symbols[player];
+    cell.dataset.player=player; cell.textContent=symbols[player] || (i===selected?symbols[p.turn]:'');
+    cell.classList.toggle('selected',i===selected); cell.setAttribute('aria-pressed',String(i===selected));
+    cell.dataset.preview=i===selected?p.turn:0;
     cell.ariaLabel=`Hàng ${Math.floor(i/15)+1}, cột ${i%15+1}, ${player?`quân ${player===1?'X':'O'}`:'ô trống'}`;
     cell.classList.toggle('last',i===last); cell.classList.toggle('winning',p.line.includes(i)); cell.classList.toggle('hinted',i===hinted);
     cell.classList.remove('placed'); if(changed && player) { void cell.offsetWidth; cell.classList.add('placed'); }
@@ -99,6 +116,7 @@ function render() {
 async function place(index) {
   const state=current(); if (!state || busy || onlinePending || !canPlay(state,view,locked)) return;
   const p=position(state.moves,state.rule); if (p.board[index]) return;
+  selected=-1;
   if (room) { onlinePending=true; room.send({type:'move',move:index}); render(); return; }
   tick(); saved.moves.push(index); hinted=-1; persist(); render(); await maybeAI();
 }
@@ -172,7 +190,7 @@ $('continue-game').onclick=()=>{setView('game');render();void maybeAI();};
 $('undo').onclick=()=>{
   if(room||locked||!saved) return;
   const count=undoCount(saved); if(!count) return;
-  tick(); cancelAI(); saved.moves.splice(-count); hinted=-1; lastResult=''; persist(); render();
+  tick(); cancelAI(); selected=-1; saved.moves.splice(-count); hinted=-1; lastResult=''; persist(); render();
 };
 $('hint').onclick=()=>void hint(); $('retry-ai').onclick=()=>void maybeAI(); $('retry-save').onclick=()=>persist();
 function newGame() { $('result-dialog').close(); if(room) {room.send({type:'rematch'});return;} openSetup(saved?.mode||'bot'); }
@@ -204,7 +222,7 @@ async function connectRoom(ticket) {
   tick(); cancelAI(); if(saved&&!persist()) throw Error('Hãy lưu ván offline trước khi vào phòng.');
   const client=new RoomClient(data=>{
     if(room!==client) return;
-    roomState=data; onlinePending=false; hinted=-1;
+    roomState=data; onlinePending=false; hinted=-1; selected=-1;
     $('room-code').textContent=data.code; $('room-rules').textContent=rulesText(data.rule);
     $('room-status').textContent=data.guestConnected?(client.role==='host'?'Bạn đã vào phòng. Bắt đầu thôi!':'Đã vào phòng. Chờ chủ phòng bắt đầu.'):'Đang chờ người chơi…';
     $('start-online').hidden=client.role!=='host';$('start-online').disabled=!data.guestConnected;
@@ -246,3 +264,11 @@ const pwa=createPWA({
 // reload, so never offer Apply until the player has left that room.
 $('app-info').addEventListener('click',()=>{if(room){$('about-update').hidden=true;$('update-detail').textContent='Rời phòng online trước khi áp dụng cập nhật.';}});
 setView('home');
+
+// Keep the board at one scale; dialogs can still scroll with a single finger.
+for(const type of ['gesturestart','gesturechange','gestureend']) {
+  document.addEventListener(type,event=>event.preventDefault(),{passive:false});
+}
+document.addEventListener('touchmove',event=>{
+  if(event.touches.length>1) event.preventDefault();
+},{passive:false});
