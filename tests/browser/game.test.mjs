@@ -37,11 +37,15 @@ test('near-win marks obey selected rules on restore and clear on undo, victory a
     const p=await open(context);
     try {
       await p.locator('#continue-game').click();
-      assert.equal(await cell(p,fixture.target).getAttribute('data-winning-for'),fixture.marked?'X':'');
+      assert.equal(await cell(p,fixture.target).textContent(),'');
+      assert.equal(await cell(p,fixture.target).getAttribute('data-winning-for'),null);
+      assert.equal(await cell(p,fixture.target).evaluate(el=>getComputedStyle(el,'::before').content),'none');
+      assert.equal(await cell(p,fixture.target).evaluate(el=>getComputedStyle(el).boxShadow),'none');
       assert.equal(await cell(p,fixture.moves[0]).evaluate(el=>el.classList.contains('threatened')),fixture.marked);
       if(fixture.marked) {
         assert.equal(await cell(p,fixture.moves[0]).evaluate(el=>getComputedStyle(el).fontWeight),'700');
-        assert.match(await cell(p,fixture.target).getAttribute('aria-label'),/X thắng nếu đặt tại đây/);
+        assert.match(await cell(p,fixture.moves[0]).getAttribute('aria-label'),/thuộc thế thắng sau một nước/);
+        assert.match(await cell(p,fixture.target).getAttribute('aria-label'),/ô trống$/);
         await cell(p,fixture.target).click();
         assert.equal(await cell(p,fixture.target).getAttribute('data-player'),'0','highlight remains a preview until confirmed');
         await p.locator('#confirm-move').click();
@@ -49,7 +53,7 @@ test('near-win marks obey selected rules on restore and clear on undo, victory a
         assert.equal(await p.locator('.cell.threatened').count(),0);
         assert.equal(await p.locator('.cell[data-winning-for]:not([data-winning-for=""])').count(),0);
         await p.locator('#result-board').click();await p.locator('#undo').click();
-        assert.equal(await cell(p,fixture.target).getAttribute('data-winning-for'),'X');
+        assert.equal(await cell(p,fixture.moves[0]).evaluate(el=>el.classList.contains('threatened')),true);
         await p.locator('#undo').click();
         await p.locator('#back').click();await start(p);
         assert.equal(await p.locator('.cell.threatened').count(),0);
@@ -62,7 +66,7 @@ test('near-win marks obey selected rules on restore and clear on undo, victory a
 test('both online clients see identical near-win marks for X and O on either turn and after reconnect', {timeout:45000}, async()=>{
   const a=await browser.newContext(),b=await browser.newContext();
   const host=await open(a),guest=await open(b);
-  const marks=p=>p.locator('.cell').evaluateAll(cells=>cells.map(c=>[c.dataset.winningFor,c.classList.contains('threatened')]));
+  const marks=p=>p.locator('.cell').evaluateAll(cells=>cells.map(c=>c.classList.contains('threatened')));
   try {
     await host.locator('#play-online').click();await host.locator('#create-room').click();await host.locator('#start-game').click();
     await host.locator('#room-screen').waitFor({state:'visible'});
@@ -73,13 +77,15 @@ test('both online clients see identical near-win marks for X and O on either tur
     for(let i=0;i<moves.length;i++) {await play(i%2?guest:host,moves[i]);await count(host,i+1);await count(guest,i+1);}
     for(const p of [host,guest]) {
       assert.equal(await p.locator('.cell.threatened').count(),8);
-      assert.equal(await cell(p,112).getAttribute('data-winning-for'),'X');
-      assert.equal(await cell(p,157).getAttribute('data-winning-for'),'O');
+      assert.equal(await cell(p,108).evaluate(el=>el.classList.contains('threatened')),true);
+      assert.equal(await cell(p,153).evaluate(el=>el.classList.contains('threatened')),true);
+      assert.equal(await cell(p,112).textContent(),'');
+      assert.equal(await cell(p,157).textContent(),'');
     }
     assert.deepEqual(await marks(host),await marks(guest));
     await play(host,157);await count(guest,9);
-    assert.equal(await cell(guest,157).getAttribute('data-winning-for'),'');
-    assert.equal(await cell(guest,112).getAttribute('data-winning-for'),'X','opponent threats stay visible');
+    assert.equal(await cell(guest,157).getAttribute('data-winning-for'),null);
+    assert.equal(await cell(guest,108).evaluate(el=>el.classList.contains('threatened')),true,'opponent threats stay visible');
     assert.deepEqual(await marks(host),await marks(guest));
     await guest.reload();await guest.locator('#game-screen').waitFor({state:'visible'});await count(guest,9);
     assert.deepEqual(await marks(host),await marks(guest));
