@@ -41,10 +41,11 @@ export class CaroRoom {
   }
   sockets() { return this.ctx.getWebSockets().filter(ws => ws.readyState === 1); }
   connected(role) { return this.sockets().some(ws => ws.deserializeAttachment()?.role === role); }
+  player(role) { return role === (this.room.firstPlayer || 'host') ? 1 : 2; }
   snapshot(role) {
-    return { type: 'state', code: this.room.code, role, rule: this.room.rule, moves: this.room.moves,
+    return { type: 'state', code: this.room.code, role, firstPlayer: this.room.firstPlayer || 'host', rule: this.room.rule, moves: this.room.moves,
       turnSeconds: this.room.turnSeconds || 0, turnDeadline: this.room.turnDeadline ?? null, serverNow: Date.now(),
-      selectedMove: (this.room.moves.length % 2 === 0 ? role === 'host' : role === 'guest') ? (this.room.selectedMove ?? -1) : -1,
+      selectedMove: (this.room.moves.length % 2 + 1 === this.player(role)) ? (this.room.selectedMove ?? -1) : -1,
       phase: this.room.phase, guestReserved: Boolean(this.room.guest), started: this.room.started, finished: this.room.finished, hostConnected: this.connected('host'), guestConnected: this.connected('guest') };
   }
   broadcast() {
@@ -73,7 +74,7 @@ export class CaroRoom {
       let rule, turnSeconds;
       try { rule = validateRule(data.rule); turnSeconds = validateTurnSeconds(data.turnSeconds); } catch (e) { return error(e.message); }
       const host = crypto.randomUUID();
-      this.room = { code: data.code, rule, turnSeconds, turnDeadline: null, selectedMove: -1, host, guest: null, moves: [], phase: 'lobby', started: null };
+      this.room = { code: data.code, rule, turnSeconds, turnDeadline: null, selectedMove: -1, host, guest: null, firstPlayer: 'host', moves: [], phase: 'lobby', started: null };
       await this.save();
       await this.scheduleAlarm();
       return json({ code: data.code, token: host, role: 'host' });
@@ -141,6 +142,9 @@ export class CaroRoom {
       const p = position(this.room.moves, this.room.rule);
       if (data.type === 'start' && this.room.phase !== 'lobby') return this.reject(ws, 'Ván đã bắt đầu.');
       if (data.type === 'rematch' && !(p.winner || p.draw)) return this.reject(ws, 'Hãy chơi hết ván hiện tại.');
+      const firstPlayer = data.firstPlayer === undefined ? 'host' : data.firstPlayer;
+      if (!['host', 'guest'].includes(firstPlayer)) return this.reject(ws, 'Người đánh trước không hợp lệ.');
+      this.room.firstPlayer = firstPlayer;
       this.room.moves = []; this.room.phase = 'playing'; this.room.started = Date.now(); this.room.finished = null;
       this.resetTurn();
       await this.save(); await this.scheduleAlarm(); this.broadcast(); return;
@@ -152,7 +156,7 @@ export class CaroRoom {
     }
     if (data.type === 'select') {
       const p = position(this.room.moves, this.room.rule);
-      const player = role === 'host' ? 1 : 2;
+      const player = this.player(role);
       if (this.room.phase !== 'playing' || p.winner || p.draw || p.turn !== player || !Number.isInteger(data.move)
         || data.move < -1 || data.move >= 225 || (data.move >= 0 && p.board[data.move])) return this.reject(ws, 'Ô đang chọn không hợp lệ.');
       this.room.selectedMove = data.move;
@@ -161,7 +165,7 @@ export class CaroRoom {
     if (data.type === 'move') {
       if (this.room.phase !== 'playing' || (!this.room.turnSeconds && (!this.connected('host') || !this.connected('guest')))) return this.reject(ws, 'Chưa đủ người hoặc ván chưa bắt đầu.');
       const p = position(this.room.moves, this.room.rule);
-      const player = role === 'host' ? 1 : 2;
+      const player = this.player(role);
       if (p.winner || p.draw || p.turn !== player || !Number.isInteger(data.move) || data.move < 0 || data.move >= 225 || p.board[data.move]) return this.reject(ws, 'Nước đi không hợp lệ hoặc chưa đến lượt.');
       await this.commitMove(data.move); return;
     }
@@ -172,7 +176,7 @@ export class CaroRoom {
     if (!this.room) return;
     // Delete credentials before closing; a late close event must not affect a
     // replacement guest. A guest leaving a match ends that match, not the room.
-    this.room.guest = null;
+    this.room.guest = null; this.room.firstPlayer = 'host';
     this.room.moves = []; this.room.phase = 'lobby'; this.room.started = null; this.room.finished = null;
     this.room.turnDeadline = null; this.room.selectedMove = -1;
     for (const ws of this.sockets()) {
