@@ -22,8 +22,12 @@ export function position(moves = [], rule = DEFAULT_RULE) {
   return { board, winner, line, draw: !winner && moves.length === board.length, turn: moves.length % 2 + 1 };
 }
 export function winningLine(board, move, rule) {
+  return winningLines(board, move, rule)[0] || [];
+}
+function winningLines(board, move, rule) {
   const player = board[move];
   if (!player) return [];
+  const lines = [];
   const x = move % SIZE, y = Math.floor(move / SIZE);
   for (const [dx, dy] of [[1,0],[0,1],[1,1],[1,-1]]) {
     const run = [move];
@@ -38,9 +42,27 @@ export function winningLine(board, move, rule) {
       }
       if (rule.edgeBlocked && (nx < 0 || nx >= SIZE || ny < 0 || ny >= SIZE)) blocked++;
     }
-    if ((rule.overline ? run.length >= 5 : run.length === 5) && (!rule.blockedEnds || blocked < 2)) return run;
+    if ((rule.overline ? run.length >= 5 : run.length === 5) && (!rule.blockedEnds || blocked < 2)) lines.push(run);
   }
-  return [];
+  return lines;
+}
+// Evaluate both sides regardless of whose turn it is, using the actual win rules.
+// Work on a copy so previews never alter the board or the saved/online history.
+export function winningThreats(board, rule) {
+  const moves = [[], [], []], stones = new Set(), preview = [...board];
+  for (let move = 0; move < preview.length; move++) {
+    if (preview[move]) continue;
+    for (const player of [1, 2]) {
+      preview[move] = player;
+      const lines = winningLines(preview, move, rule);
+      if (lines.length) {
+        moves[player].push(move);
+        for (const line of lines) for (const stone of line) if (stone !== move) stones.add(stone);
+      }
+    }
+    preview[move] = 0;
+  }
+  return { moves, stones };
 }
 export function canPlay(state, view, locked = false) {
   if (!state || view !== 'game' || locked) return false;

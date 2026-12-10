@@ -111,6 +111,13 @@ input[type=number]{width:100%;border:1px solid var(--line);border-radius:9px;bac
 #turn-clock{display:block;font:600 13px/1.3 system-ui,sans-serif;font-variant-numeric:tabular-nums;color:var(--green);margin-top:3px}
 #turn-clock.urgent{color:var(--red)}
 
+/* Immediate winning lines and destinations are public for both players. */
+.cell.threatened{font-weight:700;text-shadow:0 0 .6px currentColor;background:#243c3a0b}
+.cell[data-winning-for]:not([data-winning-for=""]){box-shadow:inset 0 0 0 2px #243c3a45}
+.cell[data-winning-for]:not([data-winning-for=""])::before{content:attr(data-winning-for);position:absolute;bottom:1px;right:2px;font:800 8px/1 system-ui,sans-serif;color:var(--ink);pointer-events:none}
+.cell[data-winning-for="X"]::before{color:var(--red)}
+.cell[data-winning-for="O"]::before{color:var(--blue)}
+
 /* Noninteractive feedback must not cover the board action touch targets. */
 #toast{pointer-events:none}
 

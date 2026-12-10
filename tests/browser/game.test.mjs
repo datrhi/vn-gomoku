@@ -21,6 +21,71 @@ async function start(p,mode='local') {await p.locator(`#play-${mode}`).click();a
 const cell=(p,i)=>p.locator(`.cell[data-index="${i}"]`);
 async function play(p,i){await cell(p,i).click();await p.locator('#confirm-move').click();}
 async function count(p,n){await p.waitForFunction(n=>document.getElementById('moves').textContent===String(n),n);}
+test('near-win marks obey selected rules on restore and clear on undo, victory and a new game', {timeout:45000}, async()=>{
+  const fixtures = [
+    {moves:[109,108,110,114,112,210,113,212],rule:{blockedEnds:true,edgeBlocked:false,overline:false},target:111,marked:false},
+    {moves:[109,108,110,114,112,210,113,212],rule:{blockedEnds:false,edgeBlocked:false,overline:false},target:111,marked:true},
+    {moves:[0,5,1,210,2,212,3,214],rule:{blockedEnds:true,edgeBlocked:true,overline:false},target:4,marked:false},
+    {moves:[0,5,1,210,2,212,3,214],rule:{blockedEnds:true,edgeBlocked:false,overline:false},target:4,marked:true},
+    {moves:[108,210,109,212,111,214,112,216,113,218],rule:{blockedEnds:true,edgeBlocked:false,overline:false},target:110,marked:false},
+    {moves:[108,210,109,212,111,214,112,216,113,218],rule:{blockedEnds:true,edgeBlocked:false,overline:true},target:110,marked:true},
+  ];
+  for(const fixture of fixtures) {
+    const context=await browser.newContext({viewport:{width:390,height:844}});
+    await context.addInitScript(save=>localStorage.setItem('vn-gomoku-game-v1',JSON.stringify(save)),
+      {schema:1,mode:'local',human:1,difficulty:1,elapsed:0,moves:fixture.moves,rule:fixture.rule});
+    const p=await open(context);
+    try {
+      await p.locator('#continue-game').click();
+      assert.equal(await cell(p,fixture.target).getAttribute('data-winning-for'),fixture.marked?'X':'');
+      assert.equal(await cell(p,fixture.moves[0]).evaluate(el=>el.classList.contains('threatened')),fixture.marked);
+      if(fixture.marked) {
+        assert.equal(await cell(p,fixture.moves[0]).evaluate(el=>getComputedStyle(el).fontWeight),'700');
+        assert.match(await cell(p,fixture.target).getAttribute('aria-label'),/X thắng nếu đặt tại đây/);
+        await cell(p,fixture.target).click();
+        assert.equal(await cell(p,fixture.target).getAttribute('data-player'),'0','highlight remains a preview until confirmed');
+        await p.locator('#confirm-move').click();
+        await p.locator('#result-dialog').waitFor({state:'visible'});
+        assert.equal(await p.locator('.cell.threatened').count(),0);
+        assert.equal(await p.locator('.cell[data-winning-for]:not([data-winning-for=""])').count(),0);
+        await p.locator('#result-board').click();await p.locator('#undo').click();
+        assert.equal(await cell(p,fixture.target).getAttribute('data-winning-for'),'X');
+        await p.locator('#undo').click();
+        await p.locator('#back').click();await start(p);
+        assert.equal(await p.locator('.cell.threatened').count(),0);
+        assert.deepEqual(p.errors,[]);
+      }
+    } finally {await context.close();}
+  }
+});
+
+test('both online clients see identical near-win marks for X and O on either turn and after reconnect', {timeout:45000}, async()=>{
+  const a=await browser.newContext(),b=await browser.newContext();
+  const host=await open(a),guest=await open(b);
+  const marks=p=>p.locator('.cell').evaluateAll(cells=>cells.map(c=>[c.dataset.winningFor,c.classList.contains('threatened')]));
+  try {
+    await host.locator('#play-online').click();await host.locator('#create-room').click();await host.locator('#start-game').click();
+    await host.locator('#room-screen').waitFor({state:'visible'});
+    const code=await host.locator('#room-code').textContent();
+    await guest.locator('#play-online').click();await guest.locator('#join-code').fill(code);await guest.locator('#join-form button').click();
+    await host.locator('#start-online').click();await guest.locator('#game-screen').waitFor({state:'visible'});
+    const moves=[108,153,109,154,110,155,111,156];
+    for(let i=0;i<moves.length;i++) {await play(i%2?guest:host,moves[i]);await count(host,i+1);await count(guest,i+1);}
+    for(const p of [host,guest]) {
+      assert.equal(await p.locator('.cell.threatened').count(),8);
+      assert.equal(await cell(p,112).getAttribute('data-winning-for'),'X');
+      assert.equal(await cell(p,157).getAttribute('data-winning-for'),'O');
+    }
+    assert.deepEqual(await marks(host),await marks(guest));
+    await play(host,157);await count(guest,9);
+    assert.equal(await cell(guest,157).getAttribute('data-winning-for'),'');
+    assert.equal(await cell(guest,112).getAttribute('data-winning-for'),'X','opponent threats stay visible');
+    assert.deepEqual(await marks(host),await marks(guest));
+    await guest.reload();await guest.locator('#game-screen').waitFor({state:'visible'});await count(guest,9);
+    assert.deepEqual(await marks(host),await marks(guest));
+    assert.deepEqual([...host.errors,...guest.errors],[]);
+  } finally {await a.close();await b.close();}
+});
 test('mobile offline modes: layout, rule selection, winner, undo, restore, WASM bot and full offline reload',{timeout:90000},async()=>{
   const context=await browser.newContext({viewport:{width:390,height:844},reducedMotion:'reduce'}),p=await open(context);
   try {

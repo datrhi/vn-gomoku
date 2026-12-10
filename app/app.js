@@ -1,4 +1,4 @@
-import { DEFAULT_RULE, position, ruleName, validateRule, canPlay, undoCount } from './rules.js';
+import { DEFAULT_RULE, position, ruleName, validateRule, canPlay, undoCount, winningThreats } from './rules.js';
 import { SAVE_KEY, readSave, saveGame, preserveSave } from './game-storage.js';
 import { AIClient } from './ai-client.js';
 import { RoomClient, readRoomTicket, roomRequest } from './online.js';
@@ -157,6 +157,7 @@ $('cancel-move').onclick=()=>{ if (!room) { tick(); if (expireOfflineTurn()) ret
 function render() {
   const state=current(); if (!state) return;
   const p=position(state.moves,state.rule), online=state.mode==='online';
+  const threats = p.winner || p.draw ? { moves: [[], [], []], stones: new Set() } : winningThreats(p.board,state.rule);
   syncTurnNotice(state,p);
   const last=state.moves.at(-1);
   if(onlinePending || onlineBlocked() || !canPlay(state,view,locked) || p.board[selected]) selected=-1;
@@ -171,7 +172,10 @@ function render() {
     cell.dataset.player=player; cell.textContent=symbols[player] || (i===selected?symbols[p.turn]:'');
     cell.classList.toggle('selected',i===selected); cell.setAttribute('aria-pressed',String(i===selected));
     cell.dataset.preview=i===selected?p.turn:0;
-    cell.ariaLabel=`Hàng ${Math.floor(i/15)+1}, cột ${i%15+1}, ${player?`quân ${player===1?'X':'O'}`:'ô trống'}`;
+    const winningFor = [1,2].filter(side=>threats.moves[side].includes(i)).map(side=>side===1?'X':'O');
+    cell.dataset.winningFor=winningFor.join('/');
+    cell.classList.toggle('threatened',threats.stones.has(i));
+    cell.ariaLabel=`Hàng ${Math.floor(i/15)+1}, cột ${i%15+1}, ${player?`quân ${player===1?'X':'O'}`:'ô trống'}${winningFor.length?`, ${winningFor.join(' và ')} thắng nếu đặt tại đây`:''}${threats.stones.has(i)?', thuộc thế thắng sau một nước':''}`;
     cell.classList.toggle('last',i===last); cell.classList.toggle('winning',p.line.includes(i)); cell.classList.toggle('hinted',i===hinted);
     cell.classList.remove('placed'); if(changed && player) { void cell.offsetWidth; cell.classList.add('placed'); }
     cell.setAttribute('aria-disabled',String(Boolean(player || p.winner || p.draw || locked || busy || onlinePending || onlineBlocked() || (state.mode!=='local' && state.human!==p.turn))));
