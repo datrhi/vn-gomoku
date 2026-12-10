@@ -5,6 +5,7 @@ import { RoomClient, readRoomTicket, roomRequest } from './online.js';
 import { createPWA, consumeUpdateTransaction } from './pwa.js';
 import { setupWebClipInstall } from './webclip.js';
 import { validateTurnSeconds, timeoutMove, turnLimitText } from './turn-clock.js';
+import { createTurnNotifier } from './turn-notice.js';
 const $ = id => document.getElementById(id);
 const symbols = ['', '×', '○'];
 const levels = ['Dễ','Vừa','Khó','Cao thủ','Bậc thầy'];
@@ -22,6 +23,25 @@ try {
 const current = () => room && roomState ? { ...roomState, mode:'online', human:room.role === 'host' ? 1 : 2,
   elapsed: roomState.started ? Math.max(0,((roomState.finished||Date.now())-roomState.started)/1000) : 0 } : saved;
 function toast(text,duration=5000) { clearTimeout(toastTimer); $('toast').textContent=text; $('toast').hidden=false; toastTimer=setTimeout(()=>$('toast').hidden=true,duration); }
+let turnNoticeTimer;
+function hideTurnNotice() { clearTimeout(turnNoticeTimer); $('turn-notice').hidden=true; }
+const turnNotifier = createTurnNotifier({
+  show(message, player) {
+    clearTimeout(turnNoticeTimer);
+    $('turn-notice-text').textContent=message;
+    $('turn-notice-piece').textContent=symbols[player];
+    $('turn-notice').dataset.player=player;
+    $('turn-notice').hidden=false;
+    turnNoticeTimer=setTimeout(hideTurnNotice,4500);
+  },
+  hide:hideTurnNotice,
+  vibrate() { try { navigator.vibrate?.([120,60,120]); } catch {} },
+});
+function syncTurnNotice(state, p) {
+  turnNotifier.update({key:room ? `${room.code}:${roomState.started}` : saved, moves:state.moves,
+    turn:p.turn, human:state.human, local:state.mode==='local', ended:p.winner||p.draw,
+    available:!onlineBlocked() && !locked, visible:view==='game' && !document.hidden});
+}
 function persist() {
   if (!saved) return true;
   try { saveGame(saved); saveFailed=false; $('retry-save').hidden=true; return true; }
@@ -97,6 +117,7 @@ function setView(next) {
   tick(); selected=-1; view=next; document.body.dataset.view=next; lastTick=performance.now();
   $('home-screen').hidden=next!=='home'; $('game-screen').hidden=next!=='game'; $('room-screen').hidden=next!=='room';
   renderTurnClock();
+  if(next!=='game') turnNotifier.reset();
   renderHome();
 }
 function renderHome() {
@@ -136,6 +157,7 @@ $('cancel-move').onclick=()=>{ if (!room) { tick(); if (expireOfflineTurn()) ret
 function render() {
   const state=current(); if (!state) return;
   const p=position(state.moves,state.rule), online=state.mode==='online';
+  syncTurnNotice(state,p);
   const last=state.moves.at(-1);
   if(onlinePending || onlineBlocked() || !canPlay(state,view,locked) || p.board[selected]) selected=-1;
   const choosing=selected>=0 && !busy;
@@ -330,7 +352,7 @@ function enterRoom(ticket) {
     },
     onClose(message) {
       if(room!==client) return;
-      room=null;roomState=null;onlinePending=false;
+      room=null;roomState=null;onlinePending=false;turnNotifier.reset();
       for(const d of document.querySelectorAll('dialog[open]')) d.close();
       setView('home');toast(message);
     },
@@ -356,6 +378,7 @@ document.addEventListener('visibilitychange',()=>{
   tick();
   if(document.hidden&&!room&&saved)persist();
   if(!document.hidden)room?.connect();
+  if(view==='game') render();
   lastTick=performance.now();
 });
 window.addEventListener('storage',event=>{

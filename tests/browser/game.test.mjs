@@ -283,3 +283,62 @@ test('last five seconds enlarge the countdown without moving the board, accelera
     assert.deepEqual(errors,[]);
   } finally {await context.close();}
 });
+
+async function recordHaptics(context) {
+  await context.addInitScript(()=>{
+    window.hapticCalls=[];
+    Object.defineProperty(navigator,'vibrate',{configurable:true,value:pattern=>{hapticCalls.push(pattern);return true;}});
+  });
+}
+test('online opponent moves show a turn banner and vibrate once, including after reconnect', {timeout:45000}, async()=>{
+  const a=await browser.newContext({viewport:{width:390,height:844}}),b=await browser.newContext();
+  await recordHaptics(a);await recordHaptics(b);
+  const host=await open(a),guest=await open(b);
+  try {
+    await host.locator('#play-online').click();await host.locator('#create-room').click();await host.locator('#start-game').click();
+    await host.locator('#room-screen').waitFor({state:'visible'});
+    const code=await host.locator('#room-code').textContent();
+    await guest.locator('#play-online').click();await guest.locator('#join-code').fill(code);await guest.locator('#join-form button').click();
+    await host.locator('#start-online').click();await guest.locator('#game-screen').waitFor({state:'visible'});
+    await host.locator('#turn-notice').waitFor({state:'visible'});
+    assert.equal(await host.locator('#turn-notice-text').textContent(),'Đến lượt bạn');
+    assert.equal(await guest.locator('#turn-notice').isVisible(),false);
+    assert.deepEqual(await host.evaluate(()=>hapticCalls),[]);
+    await play(host,112);await count(guest,1);
+    assert.equal(await host.locator('#turn-notice').isVisible(),false);
+    await guest.locator('#turn-notice').waitFor({state:'visible'});
+    assert.deepEqual(await guest.evaluate(()=>hapticCalls),[[120,60,120]]);
+    await cell(guest,113).click();await guest.locator('#cancel-move').click();
+    assert.equal(await guest.evaluate(()=>hapticCalls.length),1);
+    await play(guest,113);await count(host,2);
+    await host.locator('#turn-notice').waitFor({state:'visible'});
+    assert.deepEqual(await host.evaluate(()=>hapticCalls),[[120,60,120]]);
+    await host.screenshot({path:'/tmp/caro-turn-notice.png'});
+    await b.setOffline(true);
+    await host.waitForFunction(()=>document.getElementById('turn-status').textContent.includes('mất kết nối'));
+    await b.setOffline(false);
+    await host.waitForFunction(()=>!document.getElementById('turn-status').textContent.includes('mất kết nối'));
+    assert.equal(await host.evaluate(()=>hapticCalls.length),1);
+    assert.equal(await guest.evaluate(()=>hapticCalls.length),1);
+    await host.locator('#back').click();await host.locator('#confirm-dialog button[value="confirm"]').click();
+    await guest.locator('#home-screen').waitFor({state:'visible'});
+    assert.equal(await guest.locator('#turn-notice').isVisible(),false);
+    assert.deepEqual([...host.errors,...guest.errors],[]);
+  } finally {await a.close();await b.close();}
+});
+test('bot reply announces the human turn and unavailable vibration never breaks play', {timeout:30000}, async()=>{
+  const context=await browser.newContext();await recordHaptics(context);
+  await context.route('**/ai-worker.js',route=>route.fulfill({contentType:'text/javascript',body:'self.onmessage=e=>self.postMessage({id:e.data.id,move:0});'}));
+  const p=await open(context);
+  try {
+    await start(p,'bot');await play(p,112);await count(p,2);
+    assert.equal(await p.locator('#turn-notice-text').textContent(),'Đến lượt bạn');
+    assert.deepEqual(await p.evaluate(()=>hapticCalls),[[120,60,120]]);
+    await p.locator('#back').click();await start(p,'local');
+    await p.evaluate(()=>Object.defineProperty(navigator,'vibrate',{value:undefined}));
+    await play(p,112);await count(p,1);
+    assert.equal(await p.locator('#turn-notice-text').textContent(),'Đến lượt O');
+    assert.equal(await p.locator('#turn-notice').isVisible(),true);
+    assert.deepEqual(p.errors,[]);
+  } finally {await context.close();}
+});
