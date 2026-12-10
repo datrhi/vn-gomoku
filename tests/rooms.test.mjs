@@ -148,3 +148,47 @@ test('unlimited rooms do not auto-play and invalid limits are rejected', async t
     assert.equal(response.status,400);
   }
 });
+
+test('host chooses X for each match; turns, private selections and restored seats follow that choice', async()=>{
+  const f=await fixture();
+  await f.send(f.guest,{type:'start',firstPlayer:'guest'});
+  assert.equal(f.room.room.phase,'lobby');
+  for(const firstPlayer of [null,1,'spectator']) {
+    await f.send(f.host,{type:'start',firstPlayer});
+    assert.equal(f.room.room.phase,'lobby');
+    assert.equal(f.host.messages.at(-1).type,'error');
+  }
+  await f.send(f.host,{type:'start',firstPlayer:'guest'});
+  assert.equal(f.room.snapshot('host').firstPlayer,'guest');
+  assert.equal(f.room.snapshot('guest').firstPlayer,'guest');
+  await f.send(f.host,{type:'move',move:112});assert.deepEqual(f.room.room.moves,[]);
+  await f.send(f.host,{type:'select',move:112});assert.equal(f.room.room.selectedMove,-1);
+  await f.send(f.guest,{type:'select',move:112});
+  assert.equal(f.room.snapshot('host').selectedMove,-1);
+  assert.equal(f.room.snapshot('guest').selectedMove,112);
+  const restored=new CaroRoom(f.ctx);await restored.load();
+  assert.equal(restored.snapshot('guest').firstPlayer,'guest');
+  assert.equal(restored.snapshot('guest').selectedMove,112);
+  for(const move of [112,0,113,2,114,4,115,6,116]) {
+    await f.send(f.room.room.moves.length%2?f.host:f.guest,{type:'move',move});
+  }
+  assert.equal(f.room.room.moves.length,9);
+  await f.send(f.guest,{type:'rematch',firstPlayer:'host'});assert.equal(f.room.room.moves.length,9);
+  await f.send(f.host,{type:'rematch',firstPlayer:'host'});
+  assert.deepEqual(f.room.room.moves,[]);assert.equal(f.room.snapshot('guest').firstPlayer,'host');
+  await f.send(f.host,{type:'move',move:112});assert.deepEqual(f.room.room.moves,[112]);
+  await f.send(f.guest,{type:'leave'});assert.equal(f.room.snapshot('host').firstPlayer,'host');
+});
+
+test('guest playing X owns the timed selection after hibernation and timeout advances to host O', async t=>{
+  let now=1_800_000_000_000;t.mock.method(Date,'now',()=>now);
+  const f=await fixture(3);await f.send(f.host,{type:'start',firstPlayer:'guest'});
+  await timedSend(f,f.guest,{type:'select',move:112});
+  await f.room.webSocketClose(f.guest);
+  now+=3000;
+  const restored=new CaroRoom(f.ctx);await restored.alarm();
+  assert.deepEqual(restored.room.moves,[112]);
+  assert.equal(restored.snapshot('host').firstPlayer,'guest');
+  await restored.webSocketMessage(f.host,JSON.stringify({type:'move',move:113,moveCount:1,turnDeadline:restored.room.turnDeadline}));
+  assert.deepEqual(restored.room.moves,[112,113]);
+});

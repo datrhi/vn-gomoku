@@ -44,6 +44,8 @@ The runner alternates colours, uses paired openings/rules, validates moves with 
 
 If either player disconnects, the room keeps the board and whose turn it is. The game shows who disconnected. Unlimited games pause moves until both players reconnect. Timed games keep their server deadline: the connected player can continue on their turn and the server auto-plays when either side runs out of time, including when both are offline. The next turn gets its full allowance; delayed alarms do not replay missed turns in a burst. Players reconnect automatically when the network returns or when they reopen the app using the same browser profile. A room expires after both players have been offline for 24 hours.
 
+Before starting a match, the host chooses who plays X and moves first. The other player plays O. The host chooses again before each rematch; assigned pieces survive reconnection. Existing rooms default to host X.
+
 When the host explicitly leaves, the room closes. When the guest explicitly leaves, their slot opens and the host returns to the lobby. No spectators, accounts or matchmaking. Live online games do not apply app updates.
 
 ## Development

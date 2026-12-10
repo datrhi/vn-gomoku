@@ -413,3 +413,36 @@ test('bot reply announces the human turn and unavailable vibration never breaks 
     assert.deepEqual(p.errors,[]);
   } finally {await context.close();}
 });
+
+test('host can assign X to guest, restore both seats and choose again for a rematch',{timeout:90000},async()=>{
+  const a=await browser.newContext({viewport:{width:390,height:844}}),b=await browser.newContext({viewport:{width:390,height:844}});
+  const host=await open(a),guest=await open(b);
+  try {
+    await host.locator('#play-online').click();await host.locator('#create-room').click();await host.locator('#start-game').click();
+    await host.locator('#room-screen').waitFor({state:'visible'});
+    const code=await host.locator('#room-code').textContent();
+    await guest.locator('#play-online').click();await guest.locator('#join-code').fill(code);await guest.locator('#join-form button').click();
+    await guest.locator('#room-screen').waitFor({state:'visible'});
+    assert.equal(await guest.locator('#first-player-setting').isVisible(),false);
+    await host.locator('#first-player').selectOption('guest');await host.locator('#start-online').click();
+    await guest.locator('#game-screen').waitFor({state:'visible'});
+    for(const p of [host,guest]) {
+      assert.equal(await p.locator('#x-label').textContent(),'Người tham gia');
+      assert.equal(await p.locator('#o-label').textContent(),'Chủ phòng');
+    }
+    assert.equal(await cell(host,112).getAttribute('aria-disabled'),'true');
+    await play(guest,112);await count(host,1);
+    await host.reload();await host.locator('#game-screen').waitFor({state:'visible'});await count(host,1);
+    await play(host,0);await count(guest,2);
+    await guest.reload();await guest.locator('#game-screen').waitFor({state:'visible'});await count(guest,2);
+    const moves=[113,2,114,4,115,6,116];
+    for(let i=0;i<moves.length;i++){await play(i%2?host:guest,moves[i]);await count(host,i+3);await count(guest,i+3);}
+    await host.locator('#result-new').click();await host.locator('#first-player-dialog').waitFor({state:'visible'});
+    await host.locator('#rematch-first-player').selectOption('host');await host.locator('#first-player-form button').click();
+    await count(host,0);await count(guest,0);
+    assert.equal(await guest.locator('#result-dialog').isVisible(),false);
+    for(const p of [host,guest])assert.equal(await p.locator('#x-label').textContent(),'Chủ phòng');
+    await play(host,112);await count(guest,1);
+    assert.deepEqual([...host.errors,...guest.errors],[]);
+  } finally {await a.close();await b.close();}
+});
