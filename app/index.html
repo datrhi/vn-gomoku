@@ -20,8 +20,8 @@
 </main>
 <main id="game-screen" hidden>
 <div class="game-heading"><button id="back" class="icon-button" aria-label="Trang chính" title="Trang chính"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6"/><path d="M8 12h12"/></svg></button><span id="mode-label" class="eyebrow"></span><button id="game-rules" class="icon-button" aria-label="Luật chơi" title="Luật chơi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v15m0-15C9 3 5 3 2 5v14c3-2 7-2 10 2 3-4 7-4 10-2V5c-3-2-7-2-10 1Z"/></svg></button></div>
-<div class="match-bar"><div id="player-x" class="player active"><span class="piece x">×</span><span id="x-label">Người chơi X</span></div><span class="vs">vs<span id="turn-clock" hidden role="timer" aria-label="Thời gian còn lại của lượt"></span></span><div id="player-o" class="player"><span class="piece o">○</span><span id="o-label">Người chơi O</span></div></div>
-<div class="board-area"><div class="board-frame"><div id="board" role="group" aria-label="Bàn cờ Caro 15 hàng, 15 cột"></div></div></div>
+<div class="match-bar"><div id="player-x" class="player active"><span class="piece x">×</span><span id="x-label">Người chơi X</span></div><span class="vs"><span class="vs-label">vs</span><span id="turn-clock" hidden role="timer" aria-label="Thời gian còn lại của lượt"></span></span><div id="player-o" class="player"><span class="piece o">○</span><span id="o-label">Người chơi O</span></div></div>
+<div class="board-area"><div class="board-frame"><div id="turn-countdown" hidden aria-hidden="true"><strong id="countdown-number"></strong><span>Sắp hết giờ</span></div><div id="board" role="group" aria-label="Bàn cờ Caro 15 hàng, 15 cột"></div></div></div>
 <div class="match-status"><span id="turn-status" role="status" aria-live="polite">Lượt của X</span><button id="retry-ai" class="text-button" hidden>Thử lại</button><button id="retry-save" class="text-button" hidden>Lưu lại</button></div>
 <div class="move-picker"><div class="move-preview"><span id="preview-piece" aria-hidden="true"></span><span id="selected-coordinate" role="status" aria-live="polite">Chạm ô để chọn trước</span></div><button id="cancel-move" class="action-icon secondary" disabled aria-label="Bỏ chọn ô" title="Bỏ chọn ô"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg></button><button id="confirm-move" class="confirm-action primary" disabled aria-label="Đặt quân" title="Đặt quân"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg><span>Đặt quân</span></button></div>
 <div class="stats"><div><span>THỜI GIAN</span><strong id="time">00:00</strong></div><div><span>NƯỚC ĐI</span><strong id="moves">0</strong></div><div><span id="third-stat-label">BÀN CỜ</span><strong id="third-stat">15 × 15</strong></div></div>
@@ -70,4 +70,4 @@
     <p id="update-feedback-detail"></p>
     <progress id="update-progress" max="3" value="1" aria-labelledby="update-feedback-detail"></progress>
   </div>
-<div id="toast" role="status" aria-live="polite" hidden></div><script type="module" src="/boot.js"></script></body></html>
+<span id="turn-warning" class="visually-hidden" role="status" aria-live="assertive"></span><div id="toast" role="status" aria-live="polite" hidden></div><script type="module" src="/boot.js"></script></body></html>

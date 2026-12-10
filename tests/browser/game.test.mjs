@@ -243,3 +243,43 @@ test('online timeout uses the server preview after disconnect and keeps both boa
     assert.deepEqual([...host.errors,...guest.errors],[]);
   } finally {await a.close();await b.close();}
 });
+
+test('last five seconds enlarge the countdown without moving the board, accelerate at three and clear on the next turn', {timeout:30000}, async()=>{
+  const context=await browser.newContext({viewport:{width:390,height:844}}),p=await context.newPage();
+  const errors=[];p.on('pageerror',e=>errors.push(e.message));
+  try {
+    await p.clock.install({time:new Date('2026-12-10T00:00:00Z')});
+    await p.clock.pauseAt(new Date('2026-12-10T00:00:01Z'));
+    await p.goto(origin);await p.locator('body:not([aria-busy])').waitFor();
+    await p.locator('#play-local').click();await p.locator('#turn-seconds').fill('10');await p.locator('#start-game').click();
+    const boardBefore=await p.locator('#board').boundingBox();
+    assert.equal(await p.locator('#turn-countdown').isVisible(),false);
+    await p.clock.runFor(5200);
+    assert.equal(await p.locator('#countdown-number').textContent(),'5');
+    assert.match(await p.locator('#game-screen').getAttribute('class'),/time-warning/);
+    assert.equal(await p.locator('#turn-clock').evaluate(el=>getComputedStyle(el).fontSize),'30px');
+    assert.deepEqual(await p.locator('#board').boundingBox(),boardBefore,'urgency does not shrink or move the board');
+    await cell(p,112).click();assert.equal(await cell(p,112).getAttribute('aria-pressed'),'true','countdown allows touches through to cells');
+    await p.clock.runFor(2000);
+    assert.equal(await p.locator('#countdown-number').textContent(),'3');
+    assert.match(await p.locator('#game-screen').getAttribute('class'),/time-critical/);
+    assert.equal(await p.locator('.board-frame').evaluate(el=>getComputedStyle(el).animationDuration),'0.55s');
+    await p.screenshot({path:'/tmp/caro-urgent-countdown.png'});
+    for(const viewport of [{width:320,height:568},{width:844,height:390}]) {
+      await p.setViewportSize(viewport);
+      assert(await p.evaluate(()=>document.documentElement.scrollHeight<=innerHeight+1&&document.documentElement.scrollWidth<=innerWidth+1));
+      const rect=await p.locator('#confirm-move').boundingBox();assert(rect.y+rect.height<=viewport.height);
+    }
+    await p.emulateMedia({reducedMotion:'reduce'});await p.clock.runFor(1000);
+    assert.equal(await p.locator('.board-frame').evaluate(el=>getComputedStyle(el).animationName),'none');
+    assert.equal(await p.locator('#countdown-number').evaluate(el=>el.getAnimations().length),0);
+    await p.clock.runFor(2200);await count(p,1);
+    assert.equal(await cell(p,112).getAttribute('data-player'),'1');
+    assert.equal(await p.locator('#turn-countdown').isVisible(),false);
+    assert(!/time-warning|time-critical/.test(await p.locator('#game-screen').getAttribute('class')));
+    await p.clock.runFor(5200);assert.equal(await p.locator('#turn-countdown').isVisible(),true);
+    await p.locator('#back').click();assert.equal(await p.locator('#turn-countdown').isVisible(),false);
+    assert.equal(await p.locator('#turn-warning').textContent(),'');
+    assert.deepEqual(errors,[]);
+  } finally {await context.close();}
+});

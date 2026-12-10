@@ -113,3 +113,21 @@ input[type=number]{width:100%;border:1px solid var(--line);border-radius:9px;bac
 
 /* Noninteractive feedback must not cover the board action touch targets. */
 #toast{pointer-events:none}
+
+/* Reserve a fixed clock slot: urgency never moves the board or action buttons. */
+.match-bar .vs:has(#turn-clock:not([hidden])){width:64px;height:44px;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.vs:has(#turn-clock:not([hidden])) .vs-label{font-size:10px;line-height:12px}
+#turn-clock{height:32px;line-height:32px;margin:0;font-size:18px}
+#turn-clock.urgent{font-size:30px;font-weight:800;color:var(--red)}
+.board-frame{position:relative}
+#turn-countdown{position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none;user-select:none;color:var(--red)}
+#countdown-number{font:850 clamp(96px,25vw,144px)/1 system-ui,sans-serif;font-variant-numeric:tabular-nums;opacity:.22}
+#turn-countdown>span{font:700 11px/1.5 system-ui,sans-serif;text-transform:uppercase;letter-spacing:2px;background:var(--paper);border-radius:20px;padding:3px 10px;color:var(--red)}
+.time-warning .board-frame{outline:2px solid var(--red);outline-offset:1px;animation:deadline-pulse 1s ease-in-out infinite}
+.time-warning .player.active{border-color:var(--red);background:#f5e2dc}
+.time-critical .board-frame{animation-duration:.55s}
+.time-critical #turn-clock{animation:deadline-clock .55s ease-in-out infinite}
+@keyframes deadline-pulse{50%{box-shadow:0 0 0 5px #b64c3c20,0 0 22px #b64c3c22}}
+@keyframes deadline-clock{50%{transform:scale(1.1)}}
+.visually-hidden{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
+@media(prefers-reduced-motion:reduce){.time-warning .board-frame,.time-critical #turn-clock{animation:none!important}}

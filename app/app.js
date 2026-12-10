@@ -41,14 +41,36 @@ function tick() {
   renderTurnClock();
 }
 function renderTurnClock() {
-  const state = current(), clock = $('turn-clock');
-  if (!state || view !== 'game') { clock.hidden = true; return; }
-  const p = position(state.moves, state.rule);
-  clock.hidden = !state.turnSeconds || Boolean(p.winner || p.draw);
-  if (clock.hidden) return;
-  const remaining = room ? Math.max(0, (state.turnDeadline - (Date.now() + serverOffset)) / 1000) : state.turnRemaining;
-  clock.textContent = `${Math.ceil(remaining)}s`;
-  clock.classList.toggle('urgent', remaining <= 5);
+  const state = current(), clock = $('turn-clock'), countdown = $('turn-countdown');
+  const p = state && view === 'game' ? position(state.moves, state.rule) : null;
+  const active = Boolean(p && state.turnSeconds && !p.winner && !p.draw);
+  clock.hidden = !active;
+  const remaining = active ? (room ? Math.max(0, (state.turnDeadline - (Date.now() + serverOffset)) / 1000) : state.turnRemaining) : 0;
+  const seconds = Math.ceil(remaining), urgent = active && seconds > 0 && seconds <= 5;
+  const ownTurn = state?.mode === 'local' || p?.turn === state?.human;
+  const warn = urgent && ownTurn && !document.hidden;
+  const wasWarning = $('game-screen').classList.contains('time-warning');
+  const wasCritical = $('game-screen').classList.contains('time-critical');
+  if (active && clock.textContent !== `${seconds}s`) clock.textContent = `${seconds}s`;
+  clock.classList.toggle('urgent', urgent);
+  $('game-screen').classList.toggle('time-warning', warn);
+  $('game-screen').classList.toggle('time-critical', warn && seconds <= 3);
+  countdown.hidden = !warn;
+  const number = $('countdown-number');
+  if (warn && (number.textContent !== String(seconds) || !wasWarning)) {
+    number.textContent = seconds;
+    number.getAnimations().forEach(animation => animation.cancel());
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      number.animate([{transform:'scale(1.2)',opacity:.5},{transform:'scale(1)',opacity:.22}],{duration:450,easing:'ease-out'});
+    }
+  }
+  if (!warn) {
+    number.textContent = '';
+    number.getAnimations().forEach(animation => animation.cancel());
+    $('turn-warning').textContent = '';
+  } else if (!wasWarning || (seconds <= 3 && !wasCritical)) {
+    $('turn-warning').textContent = `Sắp hết giờ. Còn ${seconds} giây để đặt quân.`;
+  }
 }
 function resetOfflineTurn() { saved.turnRemaining = saved.turnSeconds || 0; }
 function commitOfflineMove(index) {
@@ -74,6 +96,7 @@ function rulesText(rule) { return `${rule.overline ? 'Từ 5 quân liên tiếp 
 function setView(next) {
   tick(); selected=-1; view=next; document.body.dataset.view=next; lastTick=performance.now();
   $('home-screen').hidden=next!=='home'; $('game-screen').hidden=next!=='game'; $('room-screen').hidden=next!=='room';
+  renderTurnClock();
   renderHome();
 }
 function renderHome() {
