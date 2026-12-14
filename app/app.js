@@ -32,7 +32,7 @@ const turnNotifier = createTurnNotifier({
     $('turn-notice-piece').textContent=symbols[player];
     $('turn-notice').dataset.player=player;
     $('turn-notice').hidden=false;
-    turnNoticeTimer=setTimeout(hideTurnNotice,4500);
+    turnNoticeTimer=setTimeout(hideTurnNotice,2600);
   },
   hide:hideTurnNotice,
   vibrate() { try { navigator.vibrate?.([120,60,120]); } catch {} },
@@ -150,10 +150,42 @@ function selectMove(index) {
   if(!state || busy || onlinePending || onlineBlocked() || !canPlay(state,view,locked)) return;
   if(position(state.moves,state.rule).board[index]) return;
   if (!room) { tick(); if (expireOfflineTurn()) return; }
-  selected=index; sendSelection(); render();
+  hideTurnNotice(); selected=index; sendSelection(); render();
 }
 $('confirm-move').onclick=()=>{ if(selected>=0) void place(selected); };
 $('cancel-move').onclick=()=>{ if (!room) { tick(); if (expireOfflineTurn()) return; } selected=-1; sendSelection(); render(); };
+function sideName(state, player) {
+  if (state.mode === 'local') return player === 1 ? 'X' : 'O';
+  if (state.mode === 'bot') return player === state.human ? 'Bạn' : 'Máy';
+  return player === state.human ? 'Bạn' : 'Bạn cùng chơi';
+}
+function resultTitle(state, p) {
+  if (p.draw) return 'Một ván hòa!';
+  if (state.mode === 'local') return `${p.winner===1?'X':'O'} đã thắng!`;
+  if (p.winner === state.human) return 'Bạn thắng rồi!';
+  return state.mode === 'bot' ? 'Máy thắng ván này' : 'Bạn cùng chơi đã thắng';
+}
+function turnText(state, p, online) {
+  const piece = p.turn === 1 ? 'X' : 'O';
+  if (state.mode === 'bot') return p.turn === state.human ? `Lượt của bạn · ${piece}` : `Lượt của máy · ${piece}`;
+  return `Lượt của ${piece}${online?(p.turn===state.human?' · Bạn đi':' · Đợi bạn cùng chơi'):''}`;
+}
+let resultTimer;
+function showResult(state, p, signature) {
+  const online = state.mode === 'online';
+  $('result-title').textContent=resultTitle(state,p);
+  $('result-mark').textContent=p.draw?'×○':symbols[p.winner];
+  $('result-mark').dataset.player=p.draw?0:p.winner;
+  const who=p.draw?'':state.mode==='local'?'':`${p.winner===1?'X':'O'} nối năm · `;
+  $('result-detail').textContent=`${who}${state.moves.length} nước đi · ${formatTime(state.elapsed)}. ${online&&room.role!=='host'?'Chờ chủ phòng bắt đầu ván tiếp theo.':''}`;
+  clearTimeout(resultTimer);
+  // Let the winning line show on the board before the dialog covers it.
+  resultTimer=setTimeout(()=>{
+    const now=current();
+    if(view!=='game' || !now || `${now.mode==='online'?'online':'offline'}:${now.moves.join(',')}`!==signature || lastResult!==signature) return;
+    if(!$('result-dialog').open) $('result-dialog').showModal();
+  }, matchMedia('(prefers-reduced-motion: reduce)').matches ? 300 : 900);
+}
 function render() {
   const state=current(); if (!state) return;
   const p=position(state.moves,state.rule), online=state.mode==='online';
@@ -184,7 +216,7 @@ function render() {
   $('o-label').textContent=online?(state.firstPlayer==='guest'?'Chủ phòng':'Người tham gia'):state.mode==='bot'?(state.human===2?'Bạn':'Máy'):'Người chơi O';
   $('mode-label').textContent=online?`PHÒNG ${room.code}`:state.mode==='bot'?`ĐẤU MÁY · ${levels[state.difficulty].toUpperCase()}`:'HAI NGƯỜI OFFLINE';
   $('turn-status').classList.toggle('thinking',busy);
-  $('turn-status').textContent=p.winner?`${p.winner===1?'X':'O'} đã thắng!`:p.draw?'Hòa rồi. Thêm ván nữa nhé?':aiFailed?'Máy chưa phản hồi. Hãy thử lại.':busy?'Máy đang suy nghĩ…':onlineBlocked()?connectionText():onlinePending?'Đang gửi nước đi…':`Lượt của ${p.turn===1?'X':'O'}${online?(p.turn===state.human?' · Bạn đi':' · Đợi bạn cùng chơi'):''}`;
+  $('turn-status').textContent=p.winner?(state.mode==='local'?`${p.winner===1?'X':'O'} đã thắng!`:`${resultTitle(state,p)} · ${p.winner===1?'X':'O'} nối năm`):p.draw?'Hòa rồi. Thêm ván nữa nhé?':aiFailed?'Máy chưa phản hồi. Hãy thử lại.':busy?'Máy đang suy nghĩ…':onlineBlocked()?connectionText():onlinePending?'Đang gửi nước đi…':turnText(state,p,online);
   if (online && !p.winner && !p.draw && !onlineBlocked() && connectionText()) $('turn-status').textContent += ` · ${connectionText()}`;
   renderTurnClock();
   $('time').textContent=formatTime(state.elapsed); $('moves').textContent=state.moves.length;
@@ -193,7 +225,7 @@ function render() {
   $('hint').disabled=online || locked || busy || p.winner || p.draw || !canPlay(state,view);
   $('new-game').disabled=locked || (online && (onlineBlocked()||room.role!=='host'||(!p.winner&&!p.draw)));
   $('new-game').ariaLabel=online?'Chơi lại':'Ván mới';
-  $('new-game').title=$('new-game').ariaLabel;
+  $('new-game').title=$('new-game').ariaLabel; $('new-game-label').textContent=$('new-game').ariaLabel;
   $('result-new').hidden=online && room.role!=='host';
   $('result-new').disabled=onlineBlocked();
   $('help-rules').textContent=gameRulesText(state);
@@ -201,10 +233,7 @@ function render() {
     const signature=`${online?'online':'offline'}:${state.moves.join(',')}`;
     if(lastResult!==signature) {
       lastResult=signature;
-      $('result-title').textContent=p.draw?'Một ván hòa!':`${p.winner===1?'X':'O'} đã thắng!`;
-      $('result-mark').textContent=p.draw?'×○':symbols[p.winner];
-      $('result-detail').textContent=`${state.moves.length} nước đi · ${formatTime(state.elapsed)}. ${online&&room.role!=='host'?'Chờ chủ phòng bắt đầu ván tiếp theo.':''}`;
-      if(!$('result-dialog').open) $('result-dialog').showModal();
+      showResult(state,p,signature);
       if(!online) void pwa.safeBoundary();
     }
   }
@@ -234,20 +263,25 @@ function cancelAI() { aiEpoch++; ai.cancel(); busy=false; aiFailed=false; }
 async function hint() {
   if(busy||room||!saved||!canPlay(saved,view,locked)) return;
   const target=saved, history=target.moves.join(','), epoch=++aiEpoch; busy=true; render();
-  try { const move=await ai.think({...target,difficulty:4}); if(saved===target&&view==='game'&&history===target.moves.join(',')) { hinted=move; toast(`Gợi ý: hàng ${Math.floor(move/15)+1}, cột ${move%15+1}.`); } }
+  try { const move=await ai.think({...target,difficulty:4}); if(saved===target&&view==='game'&&history===target.moves.join(',')) { hinted=move; if(!position(target.moves,target.rule).board[move]) selected=move; toast(`Gợi ý: hàng ${Math.floor(move/15)+1}, cột ${move%15+1} · Bấm Đặt quân để đi.`,3500); } }
   catch(error) { if(error.name!=='AbortError') toast(error.message); }
   finally { if(epoch===aiEpoch) {busy=false; if(view==='game') render();} }
 }
 function openSetup(mode) {
   setupMode=mode; $('bot-settings').hidden=mode!=='bot';
   $('setup-title').textContent=mode==='create'?'Chọn luật cho phòng':mode==='local'?'Hai người, một bàn':'Thử tài với máy';
-  $('turn-seconds').value=settings.turnSeconds;
+  $('turn-seconds').value=settings.turnSeconds; syncTimePresets();
   $('difficulty').value=settings.difficulty; $('human').value=settings.human;
   $('blocked-ends').checked=settings.rule.blockedEnds; $('edge-blocked').checked=settings.rule.edgeBlocked; $('overline').checked=settings.rule.overline;
   $('edge-blocked').disabled=!settings.rule.blockedEnds; $('setup-warning').hidden=mode==='create'||!saved;
   $('start-game').textContent=mode==='create'?'Tạo phòng ↗':'Bắt đầu chơi ↗'; $('setup-error').textContent='';
   $('setup-dialog').showModal();
 }
+function syncTimePresets() {
+  for(const button of document.querySelectorAll('.time-presets button')) button.setAttribute('aria-pressed',String(button.dataset.seconds===String(Number($('turn-seconds').value))));
+}
+for(const button of document.querySelectorAll('.time-presets button')) button.onclick=()=>{ $('turn-seconds').value=button.dataset.seconds; $('setup-error').textContent=''; syncTimePresets(); };
+$('turn-seconds').addEventListener('input',syncTimePresets);
 $('blocked-ends').onchange=()=>{ $('edge-blocked').disabled=!$('blocked-ends').checked; };
 $('setup-form').onsubmit=async event=>{
   event.preventDefault(); if(locked || onlineConnecting) return;
@@ -298,7 +332,7 @@ $('undo').onclick=()=>{
   const count=undoCount(saved); if(!count) return;
   tick(); cancelAI(); selected=-1; saved.moves.splice(-count); resetOfflineTurn(); hinted=-1; lastResult=''; persist(); render();
 };
-$('hint').onclick=()=>void hint(); $('retry-ai').onclick=()=>void maybeAI(); $('retry-save').onclick=()=>persist();
+$('hint').onclick=()=>{ hideTurnNotice(); void hint(); }; $('retry-ai').onclick=()=>void maybeAI(); $('retry-save').onclick=()=>persist();
 function newGame() {
   if(onlineBlocked()) return;
   $('result-dialog').close();
