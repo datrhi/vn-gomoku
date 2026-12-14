@@ -427,6 +427,8 @@ test('host can assign X to guest, restore both seats and choose again for a rema
     await host.locator('#first-player').selectOption('guest');await host.locator('#start-online').click();
     await guest.locator('#game-screen').waitFor({state:'visible'});
     for(const p of [host,guest]) {
+      await p.locator('#game-screen').waitFor({state:'visible'});
+      await p.waitForFunction(()=>document.getElementById('x-label').textContent==='Người tham gia',null,{timeout:5000}).catch(()=>{});
       assert.equal(await p.locator('#x-label').textContent(),'Người tham gia');
       assert.equal(await p.locator('#o-label').textContent(),'Chủ phòng');
     }
