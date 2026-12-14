@@ -448,3 +448,33 @@ test('host can assign X to guest, restore both seats and choose again for a rema
     assert.deepEqual([...host.errors,...guest.errors],[]);
   } finally {await a.close();await b.close();}
 });
+test('hint preselects its square, labelled actions fit and a bot win is reported to the player after the line shows', {timeout:30000}, async()=>{
+  const context=await browser.newContext({viewport:{width:1280,height:800}});
+  await context.route('**/ai-worker.js',route=>route.fulfill({contentType:'text/javascript',
+    body:'self.onmessage=e=>self.postMessage({id:e.data.id,move:[0,1,2,3,4,5].find(m=>!e.data.moves.includes(m))});'}));
+  const p=await open(context);
+  try {
+    await p.locator('#play-bot').click();
+    await p.locator('.time-presets button[data-seconds="30"]').click();
+    assert.equal(await p.locator('#turn-seconds').inputValue(),'30');
+    assert.equal(await p.locator('.time-presets button[data-seconds="30"]').getAttribute('aria-pressed'),'true');
+    await p.locator('.time-presets button[data-seconds="0"]').click();
+    await p.locator('#start-game').click();await p.locator('#game-screen').waitFor({state:'visible'});
+    const box=await p.locator('#board').boundingBox();
+    assert(box.y>=0 && box.y+box.height<=800,'desktop board fits the viewport');
+    assert.equal(await p.locator('#new-game .action-label').textContent(),'Ván mới');
+    await play(p,112);await count(p,2);
+    assert.match(await p.locator('#turn-status').textContent(),/Lượt của bạn/);
+    await p.locator('#hint').click();await p.locator('.cell.hinted').waitFor();
+    assert.equal(await p.locator('.cell.hinted').getAttribute('aria-pressed'),'true');
+    assert.equal(await p.locator('#confirm-move').isDisabled(),false);
+    await p.locator('#cancel-move').click();
+    for(const m of [113,114,129])await play(p,m);
+    await play(p,144);await count(p,10);
+    assert.match(await p.locator('#turn-status').textContent(),/Máy thắng/);
+    await p.locator('#result-dialog').waitFor({state:'visible'});
+    assert.match(await p.locator('#result-title').textContent(),/Máy thắng/);
+    assert.equal(await p.locator('#result-mark').getAttribute('data-player'),'2');
+    assert.deepEqual(p.errors,[]);
+  } finally {await context.close();}
+});

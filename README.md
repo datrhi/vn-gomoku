@@ -12,7 +12,7 @@ Offline-first PWA for `caro.hieuintech.com`.
 
 ## Bot and hints
 
-The engine runs locally in a cancellable Web Worker, with no AI server or model download. Hints always use Master, including in Easy/Medium games. Online hints stay disabled.
+The engine runs locally in a cancellable Web Worker, with no AI server or model download. Hints always use Master, including in Easy/Medium games. Online hints stay disabled. A hint preselects its square, so **Đặt quân** plays it.
 
 - Negamax/alpha-beta with iterative deepening, principal-variation move ordering, a fixed 65,536-entry transposition table and incremental Zobrist keys. Keys include the rules and side to move; the table lives for one request.
 - Five-cell window evaluation recognizes broken threes/fours and rejects blocked-end and overline patterns that cannot win under the selected rules.
